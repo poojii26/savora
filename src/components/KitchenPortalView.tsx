@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  ActiveWorkspace,
   DietaryTag,
   FoodCategory,
   FoodItem,
@@ -26,6 +27,7 @@ interface KitchenPortalViewProps {
   onAddMenuItem: (payload: Omit<FoodItem, 'id' | 'rating' | 'reviewCount'>) => Promise<void>;
   onUpdateMenuItem: (id: string, patch: Partial<FoodItem>) => Promise<void>;
   onDeleteMenuItem: (id: string) => Promise<void>;
+  onNavigate?: (workspace: ActiveWorkspace) => void;
 }
 
 const NEXT_STAGE: Partial<Record<OrderStatus, { next: OrderStatus; label: string }>> = {
@@ -43,6 +45,7 @@ export const KitchenPortalView: React.FC<KitchenPortalViewProps> = ({
   onAddMenuItem,
   onUpdateMenuItem,
   onDeleteMenuItem,
+  onNavigate,
 }) => {
   const [selectedRestId, setSelectedRestId] = useState<string>('ALL');
   const [activeTab, setActiveTab] = useState<'orders' | 'menu'>('orders');
@@ -198,6 +201,15 @@ export const KitchenPortalView: React.FC<KitchenPortalViewProps> = ({
               Menu Items ({filteredMenu.length})
             </button>
           </div>
+          {onNavigate && (
+            <button
+              type="button"
+              onClick={() => onNavigate('admin')}
+              className="px-3.5 py-2 text-xs font-semibold border border-[#DCE2DD] bg-white hover:bg-[#F4F6F3] text-[#0F241E] rounded-lg cursor-pointer"
+            >
+              Admin Console →
+            </button>
+          )}
         </div>
       </div>
 

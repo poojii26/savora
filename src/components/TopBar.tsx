@@ -21,13 +21,13 @@ export const TopBar: React.FC<TopBarProps> = ({
 }) => {
   const navItems: { id: ActiveWorkspace; label: string }[] = [
     { id: 'storefront', label: 'Menu' },
+    { id: 'login', label: 'Login' },
+    { id: 'payment', label: 'Payment' },
     {
       id: 'orders',
-      label: activeOrderCount > 0 ? `Orders (${activeOrderCount})` : 'My Orders',
+      label: activeOrderCount > 0 ? `Orders (${activeOrderCount})` : 'Orders',
     },
-    { id: 'kitchen', label: 'Kitchen Portal' },
-    { id: 'admin', label: 'Admin Console' },
-    { id: 'guide', label: 'System Guide' },
+    { id: 'admin', label: 'Admin' },
   ];
 
   return (

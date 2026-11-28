@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  ActiveWorkspace,
   Order,
   OrderStatus,
   Restaurant,
@@ -27,6 +28,7 @@ interface AdminDashboardViewProps {
   onAddRestaurant: (payload: Partial<Restaurant>) => Promise<void>;
   onUpdateRestaurant: (id: string, patch: Partial<Restaurant>) => Promise<void>;
   onUpdateUser: (id: string, patch: Partial<UserAccount>) => Promise<void>;
+  onNavigate?: (workspace: ActiveWorkspace) => void;
 }
 
 type AdminSection = 'overview' | 'tracking' | 'restaurants' | 'accounts' | 'reports';
@@ -83,6 +85,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   onAddRestaurant,
   onUpdateRestaurant,
   onUpdateUser,
+  onNavigate,
 }) => {
   const [section, setSection] = useState<AdminSection>('tracking');
   const [orderSearch, setOrderSearch] = useState('');
@@ -289,6 +292,27 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               </button>
             );
           })}
+          {onNavigate && (
+            <div className="pt-3 mt-3 border-t border-white/15 space-y-1">
+              <p className="px-3 text-[10px] font-semibold uppercase tracking-wider text-[#8AA59B]">
+                Related Portals
+              </p>
+              <button
+                type="button"
+                onClick={() => onNavigate('kitchen')}
+                className="w-full text-left px-3 py-2 rounded-lg text-xs font-medium text-[#C4D3CD] hover:bg-white/10 hover:text-white cursor-pointer"
+              >
+                Kitchen Portal →
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('guide')}
+                className="w-full text-left px-3 py-2 rounded-lg text-xs font-medium text-[#C4D3CD] hover:bg-white/10 hover:text-white cursor-pointer"
+              >
+                System & UML Guide →
+              </button>
+            </div>
+          )}
         </aside>
 
         {/* Main Viewport */}

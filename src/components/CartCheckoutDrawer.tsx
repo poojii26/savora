@@ -59,6 +59,7 @@ interface CartCheckoutDrawerProps {
     groupOrder: { enabled: boolean; members: string[] };
   }) => Promise<Order>;
   onTrackOrder: (orderId: string) => void;
+  onProceedToPayment?: () => void;
 }
 
 export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
@@ -73,6 +74,7 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
   onClearCart,
   onPlaceOrder,
   onTrackOrder,
+  onProceedToPayment,
 }) => {
   const [step, setStep] = useState<'cart' | 'checkout' | 'confirmed'>('cart');
   const [couponInput, setCouponInput] = useState('');
@@ -456,10 +458,17 @@ export const CartCheckoutDrawer: React.FC<CartCheckoutDrawerProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => setStep('checkout')}
+                  onClick={() => {
+                    if (onProceedToPayment) {
+                      onClose();
+                      onProceedToPayment();
+                    } else {
+                      setStep('checkout');
+                    }
+                  }}
                   className="w-full py-3 rounded-lg bg-[#C83E1B] hover:bg-[#A63013] text-white text-sm font-semibold transition-colors cursor-pointer"
                 >
-                  Confirm Order & Proceed to Payment
+                  Confirm Order & Go to Payment →
                 </button>
               </div>
             )}

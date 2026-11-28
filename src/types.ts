@@ -169,6 +169,8 @@ export interface Coupon {
 
 export type ActiveWorkspace =
   | 'storefront'
+  | 'login'
+  | 'payment'
   | 'orders'
   | 'kitchen'
   | 'admin'

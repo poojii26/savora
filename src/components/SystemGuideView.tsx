@@ -22,7 +22,6 @@ interface SystemGuideViewProps {
   menuItems: FoodItem[];
   orders: Order[];
   onNavigate: (workspace: ActiveWorkspace) => void;
-  onOpenAccount: () => void;
   onOpenCart: () => void;
 }
 
@@ -33,24 +32,24 @@ const FR_LIST: {
   where: string;
   workspace: ActiveWorkspace;
 }[] = [
-  { code: 'FR1', requirement: 'Register, log in, log out, and manage user accounts', actor: 'Customer / Staff', where: 'Menu → Account & Profile Modal', workspace: 'storefront' },
+  { code: 'FR1', requirement: 'Register, log in, log out, and manage user accounts', actor: 'Customer / Staff', where: 'Dedicated Login & Account Page', workspace: 'login' },
   { code: 'FR2', requirement: 'Browse and select available partner restaurants', actor: 'Customer', where: 'Menu → Partner Kitchens Grid', workspace: 'storefront' },
   { code: 'FR3', requirement: 'Search and filter food by name, category, price, rating & diet', actor: 'Customer', where: 'Menu → Search & Filter Bar', workspace: 'storefront' },
   { code: 'FR4', requirement: 'Display name, description, price (₹), ingredients, allergens & stock', actor: 'Customer', where: 'Menu → Dish Card / Detail Modal', workspace: 'storefront' },
   { code: 'FR5', requirement: 'Add, update, and remove food items in shopping bag', actor: 'Customer', where: 'Order Bag Drawer', workspace: 'storefront' },
-  { code: 'FR6', requirement: 'Place orders with delivery address & payment method', actor: 'Customer', where: 'Order Bag → Confirm & Checkout', workspace: 'storefront' },
-  { code: 'FR7', requirement: 'Support Credit/Debit Cards, UPI, Digital Wallets, and COD', actor: 'Customer / Payment', where: 'Checkout → Payment Selector', workspace: 'storefront' },
-  { code: 'FR8', requirement: 'Generate instant order confirmation & payment reference', actor: 'Customer / System', where: 'Checkout → Order Receipt', workspace: 'orders' },
-  { code: 'FR9', requirement: 'Track real-time order and delivery status', actor: 'Customer', where: 'My Orders → Live Route Tracker', workspace: 'orders' },
-  { code: 'FR10', requirement: 'Cancel orders before dispatch per cancellation policy', actor: 'Customer', where: 'My Orders → Cancel Order', workspace: 'orders' },
-  { code: 'FR11', requirement: 'Maintain and display customers’ previous orders', actor: 'Customer', where: 'My Orders → Order History List', workspace: 'orders' },
-  { code: 'FR12', requirement: 'Rate restaurants and dishes and submit reviews', actor: 'Customer', where: 'My Orders → Delivered Order Feedback', workspace: 'orders' },
+  { code: 'FR6', requirement: 'Place orders with delivery address & payment method', actor: 'Customer', where: 'Dedicated Payment Interface', workspace: 'payment' },
+  { code: 'FR7', requirement: 'Support Credit/Debit Cards, UPI, Digital Wallets, and COD', actor: 'Customer / Payment', where: 'Payment → Online / COD Selector', workspace: 'payment' },
+  { code: 'FR8', requirement: 'Generate instant order confirmation & payment reference', actor: 'Customer / System', where: 'Payment → Verified Receipt', workspace: 'payment' },
+  { code: 'FR9', requirement: 'Track real-time order and delivery status', actor: 'Customer', where: 'Orders → Live Route Tracker', workspace: 'orders' },
+  { code: 'FR10', requirement: 'Cancel orders before dispatch per cancellation policy', actor: 'Customer', where: 'Orders → Cancel Order', workspace: 'orders' },
+  { code: 'FR11', requirement: 'Maintain and display customers’ previous orders', actor: 'Customer', where: 'Orders → Order History List', workspace: 'orders' },
+  { code: 'FR12', requirement: 'Rate restaurants and dishes and submit reviews', actor: 'Customer', where: 'Orders → Delivered Order Feedback', workspace: 'orders' },
   { code: 'FR13', requirement: 'Send notifications for order, payment, prep, dispatch & cancel', actor: 'System', where: 'Menu → Alerts Notification Drawer', workspace: 'storefront' },
   { code: 'FR14', requirement: 'Restaurant staff add, edit, remove items & stock availability', actor: 'Restaurant Owner', where: 'Kitchen Portal → Menu Items', workspace: 'kitchen' },
   { code: 'FR15', requirement: 'Restaurant staff accept/reject orders and advance kitchen stage', actor: 'Restaurant Owner', where: 'Kitchen Portal → Order Queue', workspace: 'kitchen' },
-  { code: 'FR16', requirement: 'Administrators add, update, and manage restaurant details', actor: 'Admin', where: 'Admin Console → Restaurants', workspace: 'admin' },
-  { code: 'FR17', requirement: 'Administrators manage customer and restaurant accounts', actor: 'Admin', where: 'Admin Console → Users & Accounts', workspace: 'admin' },
-  { code: 'FR18', requirement: 'Generate reports on orders, sales, customers & payments (CSV)', actor: 'Admin', where: 'Admin Console → Reports & Exports', workspace: 'admin' },
+  { code: 'FR16', requirement: 'Administrators add, update, and manage restaurant details', actor: 'Admin', where: 'Admin → Restaurants', workspace: 'admin' },
+  { code: 'FR17', requirement: 'Administrators manage customer and restaurant accounts', actor: 'Admin', where: 'Admin → Users & Accounts', workspace: 'admin' },
+  { code: 'FR18', requirement: 'Generate reports on orders, sales, customers & payments (CSV)', actor: 'Admin', where: 'Admin → Reports & Exports', workspace: 'admin' },
 ];
 
 export const SystemGuideView: React.FC<SystemGuideViewProps> = ({
@@ -59,7 +58,6 @@ export const SystemGuideView: React.FC<SystemGuideViewProps> = ({
   menuItems,
   orders,
   onNavigate,
-  onOpenAccount,
   onOpenCart,
 }) => {
   const [actorFilter, setActorFilter] = useState<string>('All');
@@ -80,8 +78,8 @@ export const SystemGuideView: React.FC<SystemGuideViewProps> = ({
       step: '01',
       title: 'Login & Taste Profile',
       detail: 'Authenticate user, choose Bengaluru delivery address, and configure allergies.',
-      actionLabel: 'Open Account',
-      onClick: onOpenAccount,
+      actionLabel: 'Open Login Page',
+      onClick: () => onNavigate('login'),
     },
     {
       step: '02',
@@ -100,16 +98,16 @@ export const SystemGuideView: React.FC<SystemGuideViewProps> = ({
     {
       step: '04',
       title: 'View / Edit Cart & Confirm',
-      detail: 'Adjust quantities, split group orders, toggle eco-delivery, and apply ₹ coupons.',
+      detail: 'Adjust quantities, review items, and proceed from Order Bag to Payment.',
       actionLabel: 'Open Order Bag',
       onClick: onOpenCart,
     },
     {
       step: '05',
       title: 'Payment (Online or COD)',
-      detail: 'Branch between Online (UPI, Card, Digital Wallet) or Offline (Cash on Delivery).',
-      actionLabel: 'Go to Checkout',
-      onClick: onOpenCart,
+      detail: 'Branch between Online (UPI/QR, Card, Digital Wallet) or Offline (Cash on Delivery).',
+      actionLabel: 'Open Payment Page',
+      onClick: () => onNavigate('payment'),
     },
     {
       step: '06',

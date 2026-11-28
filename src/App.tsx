@@ -24,13 +24,14 @@ import {
 } from './types';
 import { TopBar } from './components/TopBar';
 import { StorefrontView } from './components/StorefrontView';
+import { LoginView } from './components/LoginView';
+import { PaymentView } from './components/PaymentView';
 import { OrdersTrackerView } from './components/OrdersTrackerView';
 import { KitchenPortalView } from './components/KitchenPortalView';
 import { AdminDashboardView } from './components/AdminDashboardView';
 import { SystemGuideView } from './components/SystemGuideView';
 import { CartCheckoutDrawer } from './components/CartCheckoutDrawer';
 import {
-  AccountModal,
   NotificationsDrawer,
   WishlistDrawer,
 } from './components/AccountAndAlertsModals';
@@ -54,7 +55,6 @@ export default function App() {
   const [wishlistIds, setWishlistIds] = useState<string[]>(['ITM-02', 'ITM-05']);
 
   const [isCartOpen, setIsCartOpen] = useState(false);
-  const [isAccountOpen, setIsAccountOpen] = useState(false);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isWishlistOpen, setIsWishlistOpen] = useState(false);
   const [focusedOrderId, setFocusedOrderId] = useState<string | null>(null);
@@ -403,9 +403,46 @@ export default function App() {
                 onAddToCart={handleAddToCart}
                 onUpdateCartQty={handleUpdateCartQty}
                 onToggleWishlist={handleToggleWishlist}
-                onOpenAccount={() => setIsAccountOpen(true)}
+                onOpenAccount={() => setWorkspace('login')}
                 onOpenNotifications={() => setIsNotificationsOpen(true)}
                 onOpenWishlist={() => setIsWishlistOpen(true)}
+              />
+            )}
+
+            {workspace === 'login' && (
+              <LoginView
+                currentUser={currentUser}
+                allUsers={users}
+                onSignIn={(u) => {
+                  setCurrentUser(u);
+                  showToast(`Signed in as ${u.name}`);
+                }}
+                onRegisterUser={handleRegisterUser}
+                onUpdateUser={handleUpdateUser}
+                onLogout={() => {
+                  setCurrentUser(null);
+                  showToast('Logged out');
+                }}
+                onNavigate={setWorkspace}
+              />
+            )}
+
+            {workspace === 'payment' && (
+              <PaymentView
+                cart={cart}
+                restaurants={restaurants}
+                menuItems={menuItems}
+                coupons={coupons}
+                orders={orders}
+                currentUser={currentUser}
+                onAddToCart={(item) => handleAddToCart(item)}
+                onClearCart={() => setCart([])}
+                onPlaceOrder={handlePlaceOrder}
+                onNavigate={setWorkspace}
+                onTrackOrder={(orderId) => {
+                  setFocusedOrderId(orderId);
+                  setWorkspace('orders');
+                }}
               />
             )}
 
@@ -429,6 +466,7 @@ export default function App() {
                 onAddMenuItem={handleAddMenuItem}
                 onUpdateMenuItem={handleUpdateMenuItem}
                 onDeleteMenuItem={handleDeleteMenuItem}
+                onNavigate={setWorkspace}
               />
             )}
 
@@ -441,6 +479,7 @@ export default function App() {
                 onAddRestaurant={handleAddRestaurant}
                 onUpdateRestaurant={handleUpdateRestaurant}
                 onUpdateUser={handleUpdateUser}
+                onNavigate={setWorkspace}
               />
             )}
 
@@ -451,7 +490,6 @@ export default function App() {
                 menuItems={menuItems}
                 orders={orders}
                 onNavigate={setWorkspace}
-                onOpenAccount={() => setIsAccountOpen(true)}
                 onOpenCart={() => setIsCartOpen(true)}
               />
             )}
@@ -471,6 +509,20 @@ export default function App() {
               className="hover:text-[#F59E0B] transition-colors cursor-pointer"
             >
               Customer Storefront
+            </button>
+            <button
+              type="button"
+              onClick={() => setWorkspace('login')}
+              className="hover:text-[#F59E0B] transition-colors cursor-pointer"
+            >
+              Login & Account
+            </button>
+            <button
+              type="button"
+              onClick={() => setWorkspace('payment')}
+              className="hover:text-[#F59E0B] transition-colors cursor-pointer"
+            >
+              Payment Portal
             </button>
             <button
               type="button"
@@ -516,26 +568,10 @@ export default function App() {
         onRemoveItem={handleRemoveCartItem}
         onClearCart={() => setCart([])}
         onPlaceOrder={handlePlaceOrder}
+        onProceedToPayment={() => setWorkspace('payment')}
         onTrackOrder={(orderId) => {
           setFocusedOrderId(orderId);
           setWorkspace('orders');
-        }}
-      />
-
-      <AccountModal
-        isOpen={isAccountOpen}
-        onClose={() => setIsAccountOpen(false)}
-        currentUser={currentUser}
-        allUsers={users}
-        onSelectUser={(u) => {
-          setCurrentUser(u);
-          showToast(`Signed in as ${u.name}`);
-        }}
-        onRegisterUser={handleRegisterUser}
-        onUpdateUser={handleUpdateUser}
-        onLogout={() => {
-          setCurrentUser(null);
-          showToast('Logged out');
         }}
       />
 
