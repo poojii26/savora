@@ -1,0 +1,6 @@
+{
+  "name": "Savora — Online Food Delivery & Restaurant Management System",
+  "description": "An interactive online food ordering storefront, live delivery tracker, restaurant kitchen portal, and administrative analytics dashboard.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
