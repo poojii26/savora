@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Bell,
   Clock,
+  FileDown,
   Heart,
   Leaf,
   MapPin,
@@ -352,6 +353,23 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={async () => {
+              const res = await fetch('/Savora_CSC203B_Assignment_Report.pdf');
+              const blob = await res.blob();
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = 'Savora_CSC203B_Assignment_Report.pdf';
+              a.click();
+              URL.revokeObjectURL(url);
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-[#0D241E] bg-[#0D241E] text-xs font-semibold text-white hover:bg-[#143A2F] cursor-pointer whitespace-nowrap"
+          >
+            <FileDown className="w-3.5 h-3.5 text-[#F59E0B]" />
+            <span>Assignment PDF</span>
+          </button>
           <button
             type="button"
             onClick={onOpenWishlist}

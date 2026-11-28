@@ -67,24 +67,65 @@ export default function App() {
     }, 3000);
   }, []);
 
+  async function safeJson<T>(res: Response): Promise<{ isJson: boolean; data: T | null }> {
+    const ct = res.headers.get('content-type') || '';
+    if (!ct.includes('application/json')) {
+      return { isJson: false, data: null };
+    }
+    try {
+      const data = (await res.json()) as T;
+      return { isJson: true, data };
+    } catch {
+      return { isJson: false, data: null };
+    }
+  }
+
   const refreshState = useCallback(async () => {
     try {
       const res = await fetch('/api/state');
-      if (!res.ok) return;
-      const data = await res.json();
-      setUsers(data.users);
-      setRestaurants(data.restaurants);
-      setMenuItems(data.menuItems);
-      setOrders(data.orders);
-      setReviews(data.reviews);
-      setNotifications(data.notifications);
-      if (data.coupons) setCoupons(data.coupons);
-      setCurrentUser((prev) => {
-        if (!prev) return null;
-        return data.users.find((u: UserAccount) => u.id === prev.id) || data.users[0] || null;
-      });
+      const ct = res.headers.get('content-type') || '';
+      if (res.ok && ct.includes('application/json')) {
+        const data = await res.json();
+        setUsers(data.users);
+        setRestaurants(data.restaurants);
+        setMenuItems(data.menuItems);
+        setOrders(data.orders);
+        setReviews(data.reviews);
+        setNotifications(data.notifications);
+        if (data.coupons) setCoupons(data.coupons);
+        setCurrentUser((prev) => {
+          if (!prev) return null;
+          return data.users.find((u: UserAccount) => u.id === prev.id) || data.users[0] || null;
+        });
+        return;
+      }
+      // Static/shared fallback hydration from localStorage if available
+      const saved = window.localStorage.getItem('savora_local_fallback_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed.users) setUsers(parsed.users);
+        if (parsed.restaurants) setRestaurants(parsed.restaurants);
+        if (parsed.menuItems) setMenuItems(parsed.menuItems);
+        if (parsed.orders) setOrders(parsed.orders);
+        if (parsed.reviews) setReviews(parsed.reviews);
+        if (parsed.notifications) setNotifications(parsed.notifications);
+      }
     } catch {
-      // Keep local seed state if backend is unreachable
+      // Hydrate from localStorage fallback if backend is unreachable
+      try {
+        const saved = window.localStorage.getItem('savora_local_fallback_v1');
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed.users) setUsers(parsed.users);
+          if (parsed.restaurants) setRestaurants(parsed.restaurants);
+          if (parsed.menuItems) setMenuItems(parsed.menuItems);
+          if (parsed.orders) setOrders(parsed.orders);
+          if (parsed.reviews) setReviews(parsed.reviews);
+          if (parsed.notifications) setNotifications(parsed.notifications);
+        }
+      } catch {
+        // Keep local seed state
+      }
     } finally {
       setLoading(false);
     }
@@ -175,6 +216,34 @@ export default function App() {
     );
   };
 
+  const persistLocalSnapshot = useCallback(
+    (patch: Partial<{
+      users: UserAccount[];
+      restaurants: Restaurant[];
+      menuItems: FoodItem[];
+      orders: Order[];
+      reviews: Review[];
+      notifications: SystemNotification[];
+    }>) => {
+      try {
+        window.localStorage.setItem(
+          'savora_local_fallback_v1',
+          JSON.stringify({
+            users: patch.users ?? users,
+            restaurants: patch.restaurants ?? restaurants,
+            menuItems: patch.menuItems ?? menuItems,
+            orders: patch.orders ?? orders,
+            reviews: patch.reviews ?? reviews,
+            notifications: patch.notifications ?? notifications,
+          })
+        );
+      } catch {
+        // Ignore storage quota errors
+      }
+    },
+    [users, restaurants, menuItems, orders, reviews, notifications]
+  );
+
   // Account Handlers
   const handleRegisterUser = async (payload: {
     name: string;
@@ -185,32 +254,80 @@ export default function App() {
     tastePreferences: string[];
     allergies: string[];
   }) => {
-    const res = await fetch('/api/auth/register', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data.error || 'Registration failed');
+    const existingLocal = users.find(
+      (u) => u.email.toLowerCase() === payload.email.trim().toLowerCase()
+    );
+    let apiError: string | null = null;
+    try {
+      const res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const { isJson, data } = await safeJson<UserAccount & { error?: string }>(res);
+      if (isJson && data) {
+        if (!res.ok) {
+          apiError = data.error || 'Registration failed';
+        } else {
+          setUsers((prev) => [data, ...prev]);
+          setCurrentUser(data);
+          showToast(`Welcome, ${data.name}`);
+          return;
+        }
+      }
+    } catch {
+      // Network or CORS error — fall through to client-side fallback
     }
-    setUsers((prev) => [data, ...prev]);
-    setCurrentUser(data);
-    showToast(`Welcome, ${data.name}`);
+    if (apiError) {
+      throw new Error(apiError);
+    }
+
+    // Fallback when running on static shared preview without backend /api
+    if (existingLocal) {
+      throw new Error('An account with this email already exists.');
+    }
+    const newUser: UserAccount = {
+      id: `USR-${Math.floor(300 + Math.random() * 600)}`,
+      name: payload.name.trim(),
+      email: payload.email.trim(),
+      phone: payload.phone.trim() || '+91 98450 22190',
+      role: payload.role === 'restaurant_owner' || payload.role === 'admin' ? payload.role : 'customer',
+      status: 'Active',
+      addresses: payload.address ? [payload.address] : ['100 Feet Road, Indiranagar, Bengaluru 560038'],
+      activeAddress: payload.address || '100 Feet Road, Indiranagar, Bengaluru 560038',
+      tastePreferences: payload.tastePreferences.length ? payload.tastePreferences : ['Umami'],
+      allergies: payload.allergies,
+      joinedDate: new Date().toISOString().slice(0, 10),
+    };
+    const nextUsers = [newUser, ...users];
+    setUsers(nextUsers);
+    setCurrentUser(newUser);
+    persistLocalSnapshot({ users: nextUsers });
+    showToast(`Welcome, ${newUser.name}`);
   };
 
   const handleUpdateUser = async (id: string, patch: Partial<UserAccount>) => {
-    const res = await fetch(`/api/users/${id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(patch),
-    });
-    if (res.ok) {
-      const updated: UserAccount = await res.json();
-      setUsers((prev) => prev.map((u) => (u.id === id ? updated : u)));
-      if (currentUser?.id === id) setCurrentUser(updated);
-      showToast('Account updated');
+    try {
+      const res = await fetch(`/api/users/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      });
+      const { isJson, data } = await safeJson<UserAccount>(res);
+      if (res.ok && isJson && data) {
+        setUsers((prev) => prev.map((u) => (u.id === id ? data : u)));
+        if (currentUser?.id === id) setCurrentUser(data);
+        showToast('Account updated');
+        return;
+      }
+    } catch {
+      // Fallback below
     }
+    const nextUsers = users.map((u) => (u.id === id ? { ...u, ...patch } : u));
+    setUsers(nextUsers);
+    if (currentUser?.id === id) setCurrentUser({ ...currentUser, ...patch });
+    persistLocalSnapshot({ users: nextUsers });
+    showToast('Account updated');
   };
 
   // Order Handlers
@@ -237,17 +354,69 @@ export default function App() {
     ecoDelivery: boolean;
     groupOrder: { enabled: boolean; members: string[] };
   }): Promise<Order> => {
-    const res = await fetch('/api/orders', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data.error || 'Failed to place order');
+    let apiError: string | null = null;
+    try {
+      const res = await fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const { isJson, data } = await safeJson<Order & { error?: string }>(res);
+      if (isJson && data) {
+        if (!res.ok) {
+          apiError = data.error || 'Failed to place order';
+        } else {
+          await refreshState();
+          return data;
+        }
+      }
+    } catch {
+      // Network error — fall through to client-side fallback
     }
-    await refreshState();
-    return data;
+    if (apiError) {
+      throw new Error(apiError);
+    }
+
+    const orderId = `ORD-${Math.floor(4830 + Math.random() * 5000)}`;
+    const paymentId = `PAY-${Math.floor(100000 + Math.random() * 899999)}`;
+    const isCOD = payload.paymentMethod === 'Cash on Delivery';
+    const timeLabel = new Date().toTimeString().slice(0, 5);
+    const localOrder: Order = {
+      orderId,
+      customerId: payload.customerId,
+      customerName: payload.customerName,
+      customerPhone: payload.customerPhone,
+      restaurantId: payload.restaurantId,
+      restaurantName: payload.restaurantName,
+      items: payload.items,
+      orderDate: new Date().toISOString(),
+      status: 'Pending',
+      subtotal: payload.subtotal,
+      discountAmount: payload.discountAmount,
+      couponCode: payload.couponCode,
+      deliveryFee: payload.deliveryFee,
+      totalAmount: payload.totalAmount,
+      paymentId,
+      paymentMethod: payload.paymentMethod,
+      paymentStatus: isCOD ? 'Pending COD' : 'Paid',
+      deliveryAddress: payload.deliveryAddress,
+      ecoDelivery: payload.ecoDelivery,
+      groupOrder: payload.groupOrder,
+      estimatedMinutes: 25,
+      timeline: [
+        {
+          status: 'Pending',
+          timestamp: timeLabel,
+          note: isCOD
+            ? 'Order placed with Cash on Delivery verification'
+            : `Order placed & ${payload.paymentMethod} verified (${paymentId})`,
+        },
+      ],
+    };
+    const nextOrders = [localOrder, ...orders];
+    setOrders(nextOrders);
+    persistLocalSnapshot({ orders: nextOrders });
+    return localOrder;
   };
 
   const handleUpdateOrderStatus = async (
@@ -255,30 +424,75 @@ export default function App() {
     status: OrderStatus,
     note?: string
   ) => {
-    const res = await fetch(`/api/orders/${orderId}/status`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status, note }),
-    });
-    if (res.ok) {
-      await refreshState();
-      showToast(`${orderId} marked as ${status}`);
+    try {
+      const res = await fetch(`/api/orders/${orderId}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status, note }),
+      });
+      const { isJson } = await safeJson(res);
+      if (res.ok && isJson) {
+        await refreshState();
+        showToast(`${orderId} marked as ${status}`);
+        return;
+      }
+    } catch {
+      // Fallback below
     }
+    const timeLabel = new Date().toTimeString().slice(0, 5);
+    const nextOrders = orders.map((o) =>
+      o.orderId === orderId
+        ? {
+            ...o,
+            status,
+            timeline: [...o.timeline, { status, timestamp: timeLabel, note: note || `Marked as ${status}` }],
+          }
+        : o
+    );
+    setOrders(nextOrders);
+    persistLocalSnapshot({ orders: nextOrders });
+    showToast(`${orderId} marked as ${status}`);
   };
 
   const handleCancelOrder = async (orderId: string, reason: string) => {
-    const res = await fetch(`/api/orders/${orderId}/cancel`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ reason }),
-    });
-    if (res.ok) {
-      await refreshState();
-      showToast(`Cancelled ${orderId}`);
-    } else {
-      const err = await res.json();
-      showToast(err.error || 'Unable to cancel order');
+    try {
+      const res = await fetch(`/api/orders/${orderId}/cancel`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason }),
+      });
+      const { isJson, data } = await safeJson<{ error?: string }>(res);
+      if (isJson) {
+        if (res.ok) {
+          await refreshState();
+          showToast(`Cancelled ${orderId}`);
+        } else {
+          showToast(data?.error || 'Unable to cancel order');
+        }
+        return;
+      }
+    } catch {
+      // Fallback below
     }
+    const target = orders.find((o) => o.orderId === orderId);
+    if (!target || !['Pending', 'Confirmed', 'Preparing'].includes(target.status)) {
+      showToast(`Cannot cancel order once ${target?.status || 'dispatched'}.`);
+      return;
+    }
+    const timeLabel = new Date().toTimeString().slice(0, 5);
+    const nextOrders = orders.map((o) =>
+      o.orderId === orderId
+        ? {
+            ...o,
+            status: 'Cancelled' as OrderStatus,
+            paymentStatus: (o.paymentStatus === 'Paid' ? 'Refunded' : 'Pending COD') as Order['paymentStatus'],
+            timeline: [...o.timeline, { status: 'Cancelled' as OrderStatus, timestamp: timeLabel, note: reason }],
+          }
+        : o
+    );
+    setOrders(nextOrders);
+    persistLocalSnapshot({ orders: nextOrders });
+    showToast(`Cancelled ${orderId}`);
   };
 
   const handleSubmitReview = async (payload: {
@@ -289,83 +503,184 @@ export default function App() {
     rating: number;
     comment: string;
   }) => {
-    const res = await fetch('/api/reviews', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    if (res.ok) {
-      await refreshState();
-      showToast('Thank you for your feedback');
+    try {
+      const res = await fetch('/api/reviews', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const { isJson } = await safeJson(res);
+      if (res.ok && isJson) {
+        await refreshState();
+        showToast('Thank you for your feedback');
+        return;
+      }
+    } catch {
+      // Fallback below
     }
+    const newRev: Review = {
+      id: `REV-${Math.floor(100 + Math.random() * 899)}`,
+      ...payload,
+      createdAt: 'Just now',
+    };
+    const nextReviews = [newRev, ...reviews];
+    const nextOrders = orders.map((o) => (o.orderId === payload.orderId ? { ...o, reviewed: true } : o));
+    setReviews(nextReviews);
+    setOrders(nextOrders);
+    persistLocalSnapshot({ reviews: nextReviews, orders: nextOrders });
+    showToast('Thank you for your feedback');
   };
 
   // Menu & Restaurant Management Handlers
   const handleAddMenuItem = async (
     payload: Omit<FoodItem, 'id' | 'rating' | 'reviewCount'>
   ) => {
-    const res = await fetch('/api/menu', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    if (res.ok) {
-      await refreshState();
-      showToast(`Added ${payload.name} to menu`);
+    try {
+      const res = await fetch('/api/menu', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const { isJson } = await safeJson(res);
+      if (res.ok && isJson) {
+        await refreshState();
+        showToast(`Added ${payload.name} to menu`);
+        return;
+      }
+    } catch {
+      // Fallback below
     }
+    const newItem: FoodItem = {
+      ...payload,
+      id: `ITM-${Math.floor(100 + Math.random() * 899)}`,
+      rating: 4.8,
+      reviewCount: 1,
+    };
+    const nextMenu = [newItem, ...menuItems];
+    setMenuItems(nextMenu);
+    persistLocalSnapshot({ menuItems: nextMenu });
+    showToast(`Added ${payload.name} to menu`);
   };
 
   const handleUpdateMenuItem = async (id: string, patch: Partial<FoodItem>) => {
-    const res = await fetch(`/api/menu/${id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(patch),
-    });
-    if (res.ok) {
-      await refreshState();
-      showToast('Menu item updated');
+    try {
+      const res = await fetch(`/api/menu/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      });
+      const { isJson } = await safeJson(res);
+      if (res.ok && isJson) {
+        await refreshState();
+        showToast('Menu item updated');
+        return;
+      }
+    } catch {
+      // Fallback below
     }
+    const nextMenu = menuItems.map((m) => (m.id === id ? { ...m, ...patch } : m));
+    setMenuItems(nextMenu);
+    persistLocalSnapshot({ menuItems: nextMenu });
+    showToast('Menu item updated');
   };
 
   const handleDeleteMenuItem = async (id: string) => {
-    const res = await fetch(`/api/menu/${id}`, { method: 'DELETE' });
-    if (res.ok) {
-      await refreshState();
-      showToast('Menu item removed');
+    try {
+      const res = await fetch(`/api/menu/${id}`, { method: 'DELETE' });
+      const { isJson } = await safeJson(res);
+      if (res.ok && isJson) {
+        await refreshState();
+        showToast('Menu item removed');
+        return;
+      }
+    } catch {
+      // Fallback below
     }
+    const nextMenu = menuItems.filter((m) => m.id !== id);
+    setMenuItems(nextMenu);
+    persistLocalSnapshot({ menuItems: nextMenu });
+    showToast('Menu item removed');
   };
 
   const handleAddRestaurant = async (payload: Partial<Restaurant>) => {
-    const res = await fetch('/api/restaurants', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    if (res.ok) {
-      await refreshState();
-      showToast(`Onboarded ${payload.name}`);
+    try {
+      const res = await fetch('/api/restaurants', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const { isJson } = await safeJson(res);
+      if (res.ok && isJson) {
+        await refreshState();
+        showToast(`Onboarded ${payload.name}`);
+        return;
+      }
+    } catch {
+      // Fallback below
     }
+    const newRest: Restaurant = {
+      id: `RST-${Math.floor(10 + Math.random() * 89)}`,
+      name: payload.name || 'New Bengaluru Kitchen',
+      location: payload.location || 'Indiranagar, Bengaluru',
+      cuisine: payload.cuisine || 'Indian Contemporary',
+      rating: 4.8,
+      reviewCount: 1,
+      prepTimeMinutes: payload.prepTimeMinutes || 20,
+      deliveryFee: payload.deliveryFee || 35,
+      isOpen: payload.isOpen ?? true,
+      ecoCertified: Boolean(payload.ecoCertified ?? true),
+      description: payload.description || 'Freshly prepared Bengaluru cuisine',
+      ownerId: payload.ownerId || currentUser?.id || 'USR-102',
+      accentTone: payload.accentTone || '#EA580C',
+    };
+    const nextRest = [...restaurants, newRest];
+    setRestaurants(nextRest);
+    persistLocalSnapshot({ restaurants: nextRest });
+    showToast(`Onboarded ${newRest.name}`);
   };
 
   const handleUpdateRestaurant = async (id: string, patch: Partial<Restaurant>) => {
-    const res = await fetch(`/api/restaurants/${id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(patch),
-    });
-    if (res.ok) {
-      await refreshState();
-      showToast('Restaurant updated');
+    try {
+      const res = await fetch(`/api/restaurants/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      });
+      const { isJson } = await safeJson(res);
+      if (res.ok && isJson) {
+        await refreshState();
+        showToast('Restaurant updated');
+        return;
+      }
+    } catch {
+      // Fallback below
     }
+    const nextRest = restaurants.map((r) => (r.id === id ? { ...r, ...patch } : r));
+    setRestaurants(nextRest);
+    persistLocalSnapshot({ restaurants: nextRest });
+    showToast('Restaurant updated');
   };
 
   const handleMarkAllRead = async () => {
-    await fetch('/api/notifications/read-all', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ userId: currentUser?.id }),
-    });
-    await refreshState();
+    try {
+      const res = await fetch('/api/notifications/read-all', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: currentUser?.id }),
+      });
+      const { isJson } = await safeJson(res);
+      if (res.ok && isJson) {
+        await refreshState();
+        return;
+      }
+    } catch {
+      // Fallback below
+    }
+    const nextNotes = notifications.map((n) =>
+      !currentUser || n.userId === currentUser.id ? { ...n, read: true } : n
+    );
+    setNotifications(nextNotes);
+    persistLocalSnapshot({ notifications: nextNotes });
   };
 
   return (

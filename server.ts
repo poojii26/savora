@@ -475,6 +475,8 @@ async function startServer() {
     res.json({ ok: true });
   });
 
+  app.use(express.static(path.resolve(process.cwd(), 'public')));
+
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
       server: { middlewareMode: true },

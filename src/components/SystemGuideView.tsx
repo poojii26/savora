@@ -4,6 +4,8 @@ import {
   BookOpen,
   CheckCircle2,
   Database,
+  Eye,
+  FileDown,
   GitBranch,
   Layers,
   Users,
@@ -61,6 +63,18 @@ export const SystemGuideView: React.FC<SystemGuideViewProps> = ({
   onOpenCart,
 }) => {
   const [actorFilter, setActorFilter] = useState<string>('All');
+  const [showPdfPreview, setShowPdfPreview] = useState(false);
+
+  const handleDownloadPdf = async () => {
+    const res = await fetch('/Savora_CSC203B_Assignment_Report.pdf');
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'Savora_CSC203B_Assignment_Report.pdf';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const filteredFrs =
     actorFilter === 'All'
@@ -190,8 +204,24 @@ export const SystemGuideView: React.FC<SystemGuideViewProps> = ({
         <div className="flex flex-wrap gap-2.5 shrink-0">
           <button
             type="button"
+            onClick={handleDownloadPdf}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#F59E0B] hover:bg-[#D97706] text-[#0D241E] text-xs font-bold cursor-pointer transition-colors"
+          >
+            <FileDown className="w-3.5 h-3.5" />
+            Download Report (PDF)
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowPdfPreview((p) => !p)}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg border border-white/20 bg-white/10 hover:bg-white/20 text-white text-xs font-semibold cursor-pointer transition-colors"
+          >
+            <Eye className="w-3.5 h-3.5" />
+            {showPdfPreview ? 'Hide PDF Preview' : 'Preview PDF'}
+          </button>
+          <button
+            type="button"
             onClick={() => onNavigate('storefront')}
-            className="px-4 py-2.5 rounded-lg bg-[#F59E0B] hover:bg-[#D97706] text-[#0D241E] text-xs font-bold cursor-pointer transition-colors"
+            className="px-4 py-2.5 rounded-lg border border-white/20 bg-white/10 hover:bg-white/20 text-white text-xs font-semibold cursor-pointer transition-colors"
           >
             Demonstrate Customer Flow
           </button>
@@ -204,6 +234,28 @@ export const SystemGuideView: React.FC<SystemGuideViewProps> = ({
           </button>
         </div>
       </section>
+
+      {showPdfPreview && (
+        <section className="bg-white border border-zinc-200 rounded-2xl overflow-hidden">
+          <div className="px-5 py-3 border-b border-zinc-200 flex items-center justify-between gap-4 bg-[#F6F7F4]">
+            <p className="text-xs font-semibold text-[#0D241E]">
+              CSC203B Assignment Report Preview · 9 Pages (Reg.No: 25ETAI410011 · Adoni Poojitha)
+            </p>
+            <button
+              type="button"
+              onClick={handleDownloadPdf}
+              className="text-xs font-bold text-[#C83E1B] hover:underline cursor-pointer"
+            >
+              Save PDF Copy →
+            </button>
+          </div>
+          <iframe
+            src="/Savora_CSC203B_Assignment_Report.pdf"
+            title="Savora CSC203B Assignment Report PDF"
+            className="w-full h-[760px] bg-zinc-100"
+          />
+        </section>
+      )}
 
       {/* 1. Activity Diagram Flow */}
       <section className="space-y-4">
