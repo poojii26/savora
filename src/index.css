@@ -1,16 +1,27 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-display: "Fraunces", ui-serif, Georgia, serif;
+  --font-display: "Outfit", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
 @layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
   body {
     font-family: var(--font-sans);
-    background-color: #F6F7F4;
-    color: #0F241E;
+    background-color: #F7F8FA;
+    color: #101828;
+  }
+
+  html.dark body {
+    background-color: #0C0F14;
+    color: #F2F4F7;
+    letter-spacing: 0.008em;
   }
 
   h1, h2, h3, .font-display {

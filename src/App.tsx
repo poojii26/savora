@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import {
   SEED_COUPONS,
   SEED_MENU_ITEMS,
@@ -8,6 +9,7 @@ import {
   SEED_REVIEWS,
   SEED_USERS,
 } from './data/seedData';
+import { auth, googleAuthProvider } from './lib/firebase';
 import {
   ActiveWorkspace,
   CartItem,
@@ -25,6 +27,7 @@ import {
 import { TopBar } from './components/TopBar';
 import { StorefrontView } from './components/StorefrontView';
 import { LoginView } from './components/LoginView';
+import { ProfileView } from './components/ProfileView';
 import { PaymentView } from './components/PaymentView';
 import { OrdersTrackerView } from './components/OrdersTrackerView';
 import { KitchenPortalView } from './components/KitchenPortalView';
@@ -39,6 +42,12 @@ import {
 export default function App() {
   const [workspace, setWorkspace] = useState<ActiveWorkspace>('storefront');
   const [loading, setLoading] = useState(true);
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    if (typeof document !== 'undefined') {
+      return document.documentElement.classList.contains('dark') ? 'dark' : 'light';
+    }
+    return 'light';
+  });
 
   const [users, setUsers] = useState<UserAccount[]>(SEED_USERS);
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(SEED_USERS[0]);
@@ -60,11 +69,31 @@ export default function App() {
   const [focusedOrderId, setFocusedOrderId] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
+  // In-memory auth session token (never stored in localStorage)
+  const bearerTokenRef = useRef<string | null>(null);
+  const tokenTypeRef = useRef<'firebase' | 'demo' | null>(null);
+  const explicitLogoutRef = useRef(false);
+
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
     window.setTimeout(() => {
       setToastMessage((prev) => (prev === msg ? null : prev));
-    }, 3000);
+    }, 3200);
+  }, []);
+
+  const handleToggleTheme = useCallback(() => {
+    setTheme((prev) => {
+      const next = prev === 'dark' ? 'light' : 'dark';
+      if (typeof document !== 'undefined') {
+        document.documentElement.classList.toggle('dark', next === 'dark');
+      }
+      try {
+        window.localStorage.setItem('savora_theme_v1', next);
+      } catch {
+        // Ignore storage quota errors
+      }
+      return next;
+    });
   }, []);
 
   async function safeJson<T>(res: Response): Promise<{ isJson: boolean; data: T | null }> {
@@ -80,9 +109,29 @@ export default function App() {
     }
   }
 
+  const getAuthHeaders = useCallback(
+    async (extra?: Record<string, string>): Promise<Record<string, string>> => {
+      if (tokenTypeRef.current === 'firebase' && auth.currentUser) {
+        try {
+          bearerTokenRef.current = await auth.currentUser.getIdToken();
+        } catch {
+          // Keep existing token if refresh fails
+        }
+      }
+      return {
+        ...(extra || {}),
+        ...(bearerTokenRef.current
+          ? { Authorization: `Bearer ${bearerTokenRef.current}` }
+          : {}),
+      };
+    },
+    []
+  );
+
   const refreshState = useCallback(async () => {
     try {
-      const res = await fetch('/api/state');
+      const headers = await getAuthHeaders();
+      const res = await fetch('/api/state', { headers });
       const ct = res.headers.get('content-type') || '';
       if (res.ok && ct.includes('application/json')) {
         const data = await res.json();
@@ -95,11 +144,10 @@ export default function App() {
         if (data.coupons) setCoupons(data.coupons);
         setCurrentUser((prev) => {
           if (!prev) return null;
-          return data.users.find((u: UserAccount) => u.id === prev.id) || data.users[0] || null;
+          return data.users.find((u: UserAccount) => u.id === prev.id) || prev;
         });
         return;
       }
-      // Static/shared fallback hydration from localStorage if available
       const saved = window.localStorage.getItem('savora_local_fallback_v1');
       if (saved) {
         const parsed = JSON.parse(saved);
@@ -111,7 +159,6 @@ export default function App() {
         if (parsed.notifications) setNotifications(parsed.notifications);
       }
     } catch {
-      // Hydrate from localStorage fallback if backend is unreachable
       try {
         const saved = window.localStorage.getItem('savora_local_fallback_v1');
         if (saved) {
@@ -129,11 +176,72 @@ export default function App() {
     } finally {
       setLoading(false);
     }
+  }, [getAuthHeaders]);
+
+  const startDemoSession = useCallback(async (userId: string) => {
+    try {
+      const res = await fetch('/api/auth/demo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId }),
+      });
+      const ct = res.headers.get('content-type') || '';
+      if (res.ok && ct.includes('application/json')) {
+        const data = (await res.json()) as { user: UserAccount; token: string };
+        bearerTokenRef.current = data.token;
+        tokenTypeRef.current = 'demo';
+        explicitLogoutRef.current = false;
+        setCurrentUser(data.user);
+        return data.user;
+      }
+    } catch {
+      // Static fallback handled by caller if needed
+    }
+    return null;
   }, []);
 
   useEffect(() => {
-    refreshState();
-  }, [refreshState]);
+    let active = true;
+    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+      if (!active) return;
+      if (fbUser) {
+        try {
+          const idToken = await fbUser.getIdToken();
+          bearerTokenRef.current = idToken;
+          tokenTypeRef.current = 'firebase';
+          explicitLogoutRef.current = false;
+          const res = await fetch('/api/auth/sync', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${idToken}`,
+            },
+            body: JSON.stringify({ name: fbUser.displayName || undefined }),
+          });
+          const ct = res.headers.get('content-type') || '';
+          if (res.ok && ct.includes('application/json')) {
+            const data = (await res.json()) as { user: UserAccount };
+            if (active && data.user) {
+              setCurrentUser(data.user);
+            }
+          }
+        } catch {
+          // Keep session fallback
+        }
+        await refreshState();
+      } else {
+        if (!bearerTokenRef.current && !explicitLogoutRef.current) {
+          await startDemoSession('USR-101');
+        }
+        await refreshState();
+      }
+    });
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [refreshState, startDemoSession]);
 
   const cartCount = useMemo(
     () => cart.reduce((sum, entry) => sum + entry.quantity, 0),
@@ -145,15 +253,18 @@ export default function App() {
     [cart]
   );
 
-  const activeOrderCount = useMemo(
-    () =>
-      orders.filter((o) =>
-        ['Pending', 'Confirmed', 'Preparing', 'Dispatched', 'Out for Delivery'].includes(
-          o.status
-        )
-      ).length,
-    [orders]
-  );
+  const activeOrderCount = useMemo(() => {
+    if (!currentUser) return 0;
+    const scoped =
+      currentUser.role === 'admin'
+        ? orders
+        : orders.filter((o) => o.customerId === currentUser.id);
+    return scoped.filter((o) =>
+      ['Pending', 'Confirmed', 'Preparing', 'Dispatched', 'Out for Delivery'].includes(
+        o.status
+      )
+    ).length;
+  }, [orders, currentUser]);
 
   const userNotifications = useMemo(() => {
     if (!currentUser) return notifications;
@@ -174,7 +285,6 @@ export default function App() {
   // Cart Handlers
   const handleAddToCart = (item: FoodItem, kitchenNote?: string) => {
     setCart((prev) => {
-      // Single-kitchen cart guardrail for clean order dispatch, or replace promptless with clear notification
       if (prev.length > 0 && prev[0].item.restaurantId !== item.restaurantId) {
         const restName =
           restaurants.find((r) => r.id === item.restaurantId)?.name || 'this kitchen';
@@ -208,6 +318,33 @@ export default function App() {
 
   const handleRemoveCartItem = (itemId: string) => {
     setCart((prev) => prev.filter((c) => c.item.id !== itemId));
+  };
+
+  const handleReorder = (order: Order) => {
+    const restored: CartItem[] = [];
+    for (const snap of order.items) {
+      const matched = menuItems.find(
+        (m) =>
+          (m.id === snap.itemId || m.name.toLowerCase() === snap.name.toLowerCase()) &&
+          m.available
+      );
+      if (matched) {
+        restored.push({
+          item: matched,
+          quantity: Math.max(1, snap.quantity),
+          kitchenNote: snap.kitchenNote,
+        });
+      }
+    }
+    if (restored.length === 0) {
+      showToast('Dishes from this order are currently unavailable.');
+      return;
+    }
+    setCart(restored);
+    setIsCartOpen(true);
+    showToast(
+      `Loaded ${restored.length} dish${restored.length > 1 ? 'es' : ''} from ${order.orderId} into bag`
+    );
   };
 
   const handleToggleWishlist = (itemId: string) => {
@@ -244,7 +381,136 @@ export default function App() {
     [users, restaurants, menuItems, orders, reviews, notifications]
   );
 
-  // Account Handlers
+  // Auth & Account Handlers
+  const handleSignIn = async (user: UserAccount) => {
+    if (auth.currentUser) {
+      try {
+        await signOut(auth);
+      } catch {
+        // Ignore signOut error
+      }
+    }
+    const synced = await startDemoSession(user.id);
+    if (synced) {
+      await refreshState();
+      showToast(`Signed in as ${synced.name}`);
+      return;
+    }
+    explicitLogoutRef.current = false;
+    setCurrentUser(user);
+    showToast(`Signed in as ${user.name}`);
+  };
+
+  const handleEmailLogin = async (email: string, password: string) => {
+    if (auth.currentUser) {
+      try {
+        await signOut(auth);
+      } catch {
+        // Ignore signOut error
+      }
+    }
+    let apiError: string | null = null;
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+      const { isJson, data } = await safeJson<{
+        user?: UserAccount;
+        token?: string;
+        error?: string;
+      }>(res);
+      if (isJson && data) {
+        if (!res.ok || !data.user || !data.token) {
+          apiError = data.error || 'Unable to sign in with those credentials.';
+        } else {
+          bearerTokenRef.current = data.token;
+          tokenTypeRef.current = 'demo';
+          explicitLogoutRef.current = false;
+          setCurrentUser(data.user);
+          await refreshState();
+          showToast(`Signed in as ${data.user.name}`);
+          return;
+        }
+      }
+    } catch {
+      // Static fallback below
+    }
+    if (apiError) {
+      throw new Error(apiError);
+    }
+
+    const match = users.find((u) => u.email.toLowerCase() === email.toLowerCase());
+    if (!match) {
+      throw new Error(
+        'No account found with that email. Use Google Sign-In, a quick demo card, or create an account.'
+      );
+    }
+    if (match.status === 'Suspended') {
+      throw new Error('This account is suspended by an administrator.');
+    }
+    explicitLogoutRef.current = false;
+    setCurrentUser(match);
+    showToast(`Signed in as ${match.name}`);
+  };
+
+  const handleGoogleSignIn = async () => {
+    const cred = await signInWithPopup(auth, googleAuthProvider);
+    const idToken = await cred.user.getIdToken();
+    bearerTokenRef.current = idToken;
+    tokenTypeRef.current = 'firebase';
+    explicitLogoutRef.current = false;
+    const res = await fetch('/api/auth/sync', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify({ name: cred.user.displayName || undefined }),
+    });
+    const { isJson, data } = await safeJson<{ user?: UserAccount; error?: string }>(res);
+    if (isJson && data) {
+      if (!res.ok || !data.user) {
+        throw new Error(data.error || 'Unable to complete Google Sign-In.');
+      }
+      setCurrentUser(data.user);
+      await refreshState();
+      showToast(`Signed in with Google as ${data.user.name}`);
+      return;
+    }
+    const fallbackUser: UserAccount = {
+      id: `USR-G-${cred.user.uid.slice(0, 6)}`,
+      name: cred.user.displayName || cred.user.email?.split('@')[0] || 'Google Diner',
+      email: cred.user.email || '',
+      phone: '+91 98450 22190',
+      role: 'customer',
+      status: 'Active',
+      addresses: ['100 Feet Road, Indiranagar, Bengaluru 560038'],
+      activeAddress: '100 Feet Road, Indiranagar, Bengaluru 560038',
+      tastePreferences: ['Umami', 'Fresh Herbs'],
+      allergies: [],
+      joinedDate: new Date().toISOString().slice(0, 10),
+    };
+    setCurrentUser(fallbackUser);
+    showToast(`Signed in with Google as ${fallbackUser.name}`);
+  };
+
+  const handleLogout = async () => {
+    explicitLogoutRef.current = true;
+    bearerTokenRef.current = null;
+    tokenTypeRef.current = null;
+    if (auth.currentUser) {
+      try {
+        await signOut(auth);
+      } catch {
+        // Ignore signOut error
+      }
+    }
+    setCurrentUser(null);
+    showToast('Logged out');
+  };
+
   const handleRegisterUser = async (payload: {
     name: string;
     email: string;
@@ -264,25 +530,32 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
-      const { isJson, data } = await safeJson<UserAccount & { error?: string }>(res);
+      const { isJson, data } = await safeJson<{
+        user?: UserAccount;
+        token?: string;
+        error?: string;
+      }>(res);
       if (isJson && data) {
-        if (!res.ok) {
+        if (!res.ok || !data.user || !data.token) {
           apiError = data.error || 'Registration failed';
         } else {
-          setUsers((prev) => [data, ...prev]);
-          setCurrentUser(data);
-          showToast(`Welcome, ${data.name}`);
+          bearerTokenRef.current = data.token;
+          tokenTypeRef.current = 'demo';
+          explicitLogoutRef.current = false;
+          setUsers((prev) => [data.user!, ...prev]);
+          setCurrentUser(data.user);
+          await refreshState();
+          showToast(`Welcome, ${data.user.name}`);
           return;
         }
       }
     } catch {
-      // Network or CORS error — fall through to client-side fallback
+      // Fall through to static fallback
     }
     if (apiError) {
       throw new Error(apiError);
     }
 
-    // Fallback when running on static shared preview without backend /api
     if (existingLocal) {
       throw new Error('An account with this email already exists.');
     }
@@ -293,9 +566,14 @@ export default function App() {
       phone: payload.phone.trim() || '+91 98450 22190',
       role: payload.role === 'restaurant_owner' || payload.role === 'admin' ? payload.role : 'customer',
       status: 'Active',
-      addresses: payload.address ? [payload.address] : ['100 Feet Road, Indiranagar, Bengaluru 560038'],
-      activeAddress: payload.address || '100 Feet Road, Indiranagar, Bengaluru 560038',
-      tastePreferences: payload.tastePreferences.length ? payload.tastePreferences : ['Umami'],
+      addresses: payload.address
+        ? [payload.address]
+        : ['100 Feet Road, Indiranagar, Bengaluru 560038'],
+      activeAddress:
+        payload.address || '100 Feet Road, Indiranagar, Bengaluru 560038',
+      tastePreferences: payload.tastePreferences.length
+        ? payload.tastePreferences
+        : ['Umami'],
       allergies: payload.allergies,
       joinedDate: new Date().toISOString().slice(0, 10),
     };
@@ -308,20 +586,25 @@ export default function App() {
 
   const handleUpdateUser = async (id: string, patch: Partial<UserAccount>) => {
     try {
+      const headers = await getAuthHeaders({ 'Content-Type': 'application/json' });
       const res = await fetch(`/api/users/${id}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify(patch),
       });
-      const { isJson, data } = await safeJson<UserAccount>(res);
-      if (res.ok && isJson && data) {
+      const { isJson, data } = await safeJson<UserAccount & { error?: string }>(res);
+      if (isJson && data) {
+        if (!res.ok) {
+          showToast(data.error || 'Unable to update account');
+          return;
+        }
         setUsers((prev) => prev.map((u) => (u.id === id ? data : u)));
         if (currentUser?.id === id) setCurrentUser(data);
         showToast('Account updated');
         return;
       }
     } catch {
-      // Fallback below
+      // Static fallback below
     }
     const nextUsers = users.map((u) => (u.id === id ? { ...u, ...patch } : u));
     setUsers(nextUsers);
@@ -354,11 +637,16 @@ export default function App() {
     ecoDelivery: boolean;
     groupOrder: { enabled: boolean; members: string[] };
   }): Promise<Order> => {
+    if (!bearerTokenRef.current) {
+      await startDemoSession(currentUser?.id || 'USR-101');
+    }
+
     let apiError: string | null = null;
     try {
+      const headers = await getAuthHeaders({ 'Content-Type': 'application/json' });
       const res = await fetch('/api/orders', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify(payload),
       });
       const { isJson, data } = await safeJson<Order & { error?: string }>(res);
@@ -371,7 +659,7 @@ export default function App() {
         }
       }
     } catch {
-      // Network error — fall through to client-side fallback
+      // Static fallback below
     }
     if (apiError) {
       throw new Error(apiError);
@@ -425,19 +713,24 @@ export default function App() {
     note?: string
   ) => {
     try {
+      const headers = await getAuthHeaders({ 'Content-Type': 'application/json' });
       const res = await fetch(`/api/orders/${orderId}/status`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ status, note }),
       });
-      const { isJson } = await safeJson(res);
-      if (res.ok && isJson) {
+      const { isJson, data } = await safeJson<{ error?: string }>(res);
+      if (isJson) {
+        if (!res.ok) {
+          showToast(data?.error || 'Sign in as Kitchen Staff or Admin to update orders');
+          return;
+        }
         await refreshState();
         showToast(`${orderId} marked as ${status}`);
         return;
       }
     } catch {
-      // Fallback below
+      // Static fallback below
     }
     const timeLabel = new Date().toTimeString().slice(0, 5);
     const nextOrders = orders.map((o) =>
@@ -445,7 +738,10 @@ export default function App() {
         ? {
             ...o,
             status,
-            timeline: [...o.timeline, { status, timestamp: timeLabel, note: note || `Marked as ${status}` }],
+            timeline: [
+              ...o.timeline,
+              { status, timestamp: timeLabel, note: note || `Marked as ${status}` },
+            ],
           }
         : o
     );
@@ -456,9 +752,10 @@ export default function App() {
 
   const handleCancelOrder = async (orderId: string, reason: string) => {
     try {
+      const headers = await getAuthHeaders({ 'Content-Type': 'application/json' });
       const res = await fetch(`/api/orders/${orderId}/cancel`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ reason }),
       });
       const { isJson, data } = await safeJson<{ error?: string }>(res);
@@ -472,7 +769,7 @@ export default function App() {
         return;
       }
     } catch {
-      // Fallback below
+      // Static fallback below
     }
     const target = orders.find((o) => o.orderId === orderId);
     if (!target || !['Pending', 'Confirmed', 'Preparing'].includes(target.status)) {
@@ -485,8 +782,13 @@ export default function App() {
         ? {
             ...o,
             status: 'Cancelled' as OrderStatus,
-            paymentStatus: (o.paymentStatus === 'Paid' ? 'Refunded' : 'Pending COD') as Order['paymentStatus'],
-            timeline: [...o.timeline, { status: 'Cancelled' as OrderStatus, timestamp: timeLabel, note: reason }],
+            paymentStatus: (
+              o.paymentStatus === 'Paid' ? 'Refunded' : 'Pending COD'
+            ) as Order['paymentStatus'],
+            timeline: [
+              ...o.timeline,
+              { status: 'Cancelled' as OrderStatus, timestamp: timeLabel, note: reason },
+            ],
           }
         : o
     );
@@ -504,19 +806,24 @@ export default function App() {
     comment: string;
   }) => {
     try {
+      const headers = await getAuthHeaders({ 'Content-Type': 'application/json' });
       const res = await fetch('/api/reviews', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify(payload),
       });
-      const { isJson } = await safeJson(res);
-      if (res.ok && isJson) {
+      const { isJson, data } = await safeJson<{ error?: string }>(res);
+      if (isJson) {
+        if (!res.ok) {
+          showToast(data?.error || 'Unable to publish review');
+          return;
+        }
         await refreshState();
         showToast('Thank you for your feedback');
         return;
       }
     } catch {
-      // Fallback below
+      // Static fallback below
     }
     const newRev: Review = {
       id: `REV-${Math.floor(100 + Math.random() * 899)}`,
@@ -524,7 +831,9 @@ export default function App() {
       createdAt: 'Just now',
     };
     const nextReviews = [newRev, ...reviews];
-    const nextOrders = orders.map((o) => (o.orderId === payload.orderId ? { ...o, reviewed: true } : o));
+    const nextOrders = orders.map((o) =>
+      o.orderId === payload.orderId ? { ...o, reviewed: true } : o
+    );
     setReviews(nextReviews);
     setOrders(nextOrders);
     persistLocalSnapshot({ reviews: nextReviews, orders: nextOrders });
@@ -536,19 +845,24 @@ export default function App() {
     payload: Omit<FoodItem, 'id' | 'rating' | 'reviewCount'>
   ) => {
     try {
+      const headers = await getAuthHeaders({ 'Content-Type': 'application/json' });
       const res = await fetch('/api/menu', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify(payload),
       });
-      const { isJson } = await safeJson(res);
-      if (res.ok && isJson) {
+      const { isJson, data } = await safeJson<{ error?: string }>(res);
+      if (isJson) {
+        if (!res.ok) {
+          showToast(data?.error || 'Sign in as Kitchen Staff or Admin to add items');
+          return;
+        }
         await refreshState();
         showToast(`Added ${payload.name} to menu`);
         return;
       }
     } catch {
-      // Fallback below
+      // Static fallback below
     }
     const newItem: FoodItem = {
       ...payload,
@@ -564,19 +878,24 @@ export default function App() {
 
   const handleUpdateMenuItem = async (id: string, patch: Partial<FoodItem>) => {
     try {
+      const headers = await getAuthHeaders({ 'Content-Type': 'application/json' });
       const res = await fetch(`/api/menu/${id}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify(patch),
       });
-      const { isJson } = await safeJson(res);
-      if (res.ok && isJson) {
+      const { isJson, data } = await safeJson<{ error?: string }>(res);
+      if (isJson) {
+        if (!res.ok) {
+          showToast(data?.error || 'Sign in as Kitchen Staff or Admin to update menu');
+          return;
+        }
         await refreshState();
         showToast('Menu item updated');
         return;
       }
     } catch {
-      // Fallback below
+      // Static fallback below
     }
     const nextMenu = menuItems.map((m) => (m.id === id ? { ...m, ...patch } : m));
     setMenuItems(nextMenu);
@@ -586,15 +905,23 @@ export default function App() {
 
   const handleDeleteMenuItem = async (id: string) => {
     try {
-      const res = await fetch(`/api/menu/${id}`, { method: 'DELETE' });
-      const { isJson } = await safeJson(res);
-      if (res.ok && isJson) {
+      const headers = await getAuthHeaders();
+      const res = await fetch(`/api/menu/${id}`, {
+        method: 'DELETE',
+        headers,
+      });
+      const { isJson, data } = await safeJson<{ error?: string }>(res);
+      if (isJson) {
+        if (!res.ok) {
+          showToast(data?.error || 'Sign in as Kitchen Staff or Admin to remove items');
+          return;
+        }
         await refreshState();
         showToast('Menu item removed');
         return;
       }
     } catch {
-      // Fallback below
+      // Static fallback below
     }
     const nextMenu = menuItems.filter((m) => m.id !== id);
     setMenuItems(nextMenu);
@@ -604,19 +931,24 @@ export default function App() {
 
   const handleAddRestaurant = async (payload: Partial<Restaurant>) => {
     try {
+      const headers = await getAuthHeaders({ 'Content-Type': 'application/json' });
       const res = await fetch('/api/restaurants', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify(payload),
       });
-      const { isJson } = await safeJson(res);
-      if (res.ok && isJson) {
+      const { isJson, data } = await safeJson<{ error?: string }>(res);
+      if (isJson) {
+        if (!res.ok) {
+          showToast(data?.error || 'Switch to Admin account to onboard restaurants');
+          return;
+        }
         await refreshState();
         showToast(`Onboarded ${payload.name}`);
         return;
       }
     } catch {
-      // Fallback below
+      // Static fallback below
     }
     const newRest: Restaurant = {
       id: `RST-${Math.floor(10 + Math.random() * 89)}`,
@@ -630,7 +962,7 @@ export default function App() {
       isOpen: payload.isOpen ?? true,
       ecoCertified: Boolean(payload.ecoCertified ?? true),
       description: payload.description || 'Freshly prepared Bengaluru cuisine',
-      ownerId: payload.ownerId || currentUser?.id || 'USR-102',
+      ownerId: payload.ownerId || currentUser?.id || 'USR-201',
       accentTone: payload.accentTone || '#EA580C',
     };
     const nextRest = [...restaurants, newRest];
@@ -641,19 +973,24 @@ export default function App() {
 
   const handleUpdateRestaurant = async (id: string, patch: Partial<Restaurant>) => {
     try {
+      const headers = await getAuthHeaders({ 'Content-Type': 'application/json' });
       const res = await fetch(`/api/restaurants/${id}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify(patch),
       });
-      const { isJson } = await safeJson(res);
-      if (res.ok && isJson) {
+      const { isJson, data } = await safeJson<{ error?: string }>(res);
+      if (isJson) {
+        if (!res.ok) {
+          showToast(data?.error || 'Switch to Admin account to update restaurants');
+          return;
+        }
         await refreshState();
         showToast('Restaurant updated');
         return;
       }
     } catch {
-      // Fallback below
+      // Static fallback below
     }
     const nextRest = restaurants.map((r) => (r.id === id ? { ...r, ...patch } : r));
     setRestaurants(nextRest);
@@ -663,9 +1000,10 @@ export default function App() {
 
   const handleMarkAllRead = async () => {
     try {
+      const headers = await getAuthHeaders({ 'Content-Type': 'application/json' });
       const res = await fetch('/api/notifications/read-all', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ userId: currentUser?.id }),
       });
       const { isJson } = await safeJson(res);
@@ -674,7 +1012,7 @@ export default function App() {
         return;
       }
     } catch {
-      // Fallback below
+      // Static fallback below
     }
     const nextNotes = notifications.map((n) =>
       !currentUser || n.userId === currentUser.id ? { ...n, read: true } : n
@@ -683,8 +1021,26 @@ export default function App() {
     persistLocalSnapshot({ notifications: nextNotes });
   };
 
+  const handleSwitchToKitchenStaff = async () => {
+    const kitchenUser =
+      users.find((u) => u.role === 'restaurant_owner') ||
+      SEED_USERS.find((u) => u.role === 'restaurant_owner');
+    if (kitchenUser) {
+      await handleSignIn(kitchenUser);
+    }
+  };
+
+  const handleSwitchToAdmin = async () => {
+    const adminUser =
+      users.find((u) => u.role === 'admin') ||
+      SEED_USERS.find((u) => u.role === 'admin');
+    if (adminUser) {
+      await handleSignIn(adminUser);
+    }
+  };
+
   return (
-    <div className="min-h-screen flex flex-col bg-[#F6F7F4] text-[#0F241E]">
+    <div className="min-h-screen flex flex-col bg-[#F7F8FA] dark:bg-[#0C0F14] text-[#101828] dark:text-[#F2F4F7] transition-colors duration-200">
       <TopBar
         activeWorkspace={workspace}
         onNavigate={setWorkspace}
@@ -692,16 +1048,18 @@ export default function App() {
         cartTotal={cartTotal}
         onOpenCart={() => setIsCartOpen(true)}
         activeOrderCount={activeOrderCount}
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
       />
 
       <main className="flex-1">
         {loading ? (
           <div className="max-w-[1440px] mx-auto px-4 sm:px-8 py-12 space-y-6">
-            <div className="h-80 bg-zinc-200/70 rounded-2xl animate-pulse" />
+            <div className="h-80 bg-zinc-200/70 dark:bg-[#1D2430] rounded-3xl" />
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div className="h-72 bg-zinc-200/70 rounded-xl animate-pulse" />
-              <div className="h-72 bg-zinc-200/70 rounded-xl animate-pulse" />
-              <div className="h-72 bg-zinc-200/70 rounded-xl animate-pulse" />
+              <div className="h-72 bg-zinc-200/70 dark:bg-[#1D2430] rounded-2xl" />
+              <div className="h-72 bg-zinc-200/70 dark:bg-[#1D2430] rounded-2xl" />
+              <div className="h-72 bg-zinc-200/70 dark:bg-[#1D2430] rounded-2xl" />
             </div>
           </div>
         ) : (
@@ -718,7 +1076,7 @@ export default function App() {
                 onAddToCart={handleAddToCart}
                 onUpdateCartQty={handleUpdateCartQty}
                 onToggleWishlist={handleToggleWishlist}
-                onOpenAccount={() => setWorkspace('login')}
+                onOpenAccount={() => setWorkspace(currentUser ? 'profile' : 'login')}
                 onOpenNotifications={() => setIsNotificationsOpen(true)}
                 onOpenWishlist={() => setIsWishlistOpen(true)}
               />
@@ -728,17 +1086,28 @@ export default function App() {
               <LoginView
                 currentUser={currentUser}
                 allUsers={users}
-                onSignIn={(u) => {
-                  setCurrentUser(u);
-                  showToast(`Signed in as ${u.name}`);
-                }}
+                onSignIn={handleSignIn}
+                onEmailLogin={handleEmailLogin}
+                onGoogleSignIn={handleGoogleSignIn}
                 onRegisterUser={handleRegisterUser}
                 onUpdateUser={handleUpdateUser}
-                onLogout={() => {
-                  setCurrentUser(null);
-                  showToast('Logged out');
-                }}
+                onLogout={handleLogout}
                 onNavigate={setWorkspace}
+              />
+            )}
+
+            {workspace === 'profile' && (
+              <ProfileView
+                currentUser={currentUser}
+                orders={orders}
+                onUpdateUser={handleUpdateUser}
+                onLogout={handleLogout}
+                onNavigate={setWorkspace}
+                onTrackOrder={(orderId) => {
+                  setFocusedOrderId(orderId);
+                  setWorkspace('orders');
+                }}
+                onReorder={handleReorder}
               />
             )}
 
@@ -777,6 +1146,8 @@ export default function App() {
                 restaurants={restaurants}
                 menuItems={menuItems}
                 orders={orders}
+                currentUser={currentUser}
+                onSwitchToKitchenStaff={handleSwitchToKitchenStaff}
                 onUpdateOrderStatus={handleUpdateOrderStatus}
                 onAddMenuItem={handleAddMenuItem}
                 onUpdateMenuItem={handleUpdateMenuItem}
@@ -790,6 +1161,8 @@ export default function App() {
                 orders={orders}
                 restaurants={restaurants}
                 users={users}
+                currentUser={currentUser}
+                onSwitchToAdmin={handleSwitchToAdmin}
                 onUpdateOrderStatus={handleUpdateOrderStatus}
                 onAddRestaurant={handleAddRestaurant}
                 onUpdateRestaurant={handleUpdateRestaurant}
@@ -812,58 +1185,65 @@ export default function App() {
         )}
       </main>
 
-      <footer className="border-t border-emerald-950 bg-[#0D241E] text-[#C4D3CD] mt-14">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-8 py-7 flex flex-wrap items-center justify-between gap-4 text-xs">
-          <p className="font-display font-semibold text-sm text-white">
+      <footer className="border-t border-[#1D2430] bg-[#101828] dark:bg-[#090B10] text-[#98A2B3] mt-14">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-8 py-8 flex flex-wrap items-center justify-between gap-4 text-xs">
+          <p className="font-display font-bold text-sm text-white">
             Savora · Online Food Delivery & Restaurant Management System · Bengaluru, India
           </p>
           <div className="flex flex-wrap items-center gap-6">
             <button
               type="button"
               onClick={() => setWorkspace('storefront')}
-              className="hover:text-[#F59E0B] transition-colors cursor-pointer"
+              className="hover:text-[#FB7185] transition-colors cursor-pointer"
             >
               Customer Storefront
             </button>
             <button
               type="button"
               onClick={() => setWorkspace('login')}
-              className="hover:text-[#F59E0B] transition-colors cursor-pointer"
+              className="hover:text-[#FB7185] transition-colors cursor-pointer"
             >
               Login & Account
             </button>
             <button
               type="button"
+              onClick={() => setWorkspace('profile')}
+              className="hover:text-[#FB7185] transition-colors cursor-pointer"
+            >
+              Customer Profile
+            </button>
+            <button
+              type="button"
               onClick={() => setWorkspace('payment')}
-              className="hover:text-[#F59E0B] transition-colors cursor-pointer"
+              className="hover:text-[#FB7185] transition-colors cursor-pointer"
             >
               Payment Portal
             </button>
             <button
               type="button"
               onClick={() => setWorkspace('orders')}
-              className="hover:text-[#F59E0B] transition-colors cursor-pointer"
+              className="hover:text-[#FB7185] transition-colors cursor-pointer"
             >
               Live Tracking
             </button>
             <button
               type="button"
               onClick={() => setWorkspace('kitchen')}
-              className="hover:text-[#F59E0B] transition-colors cursor-pointer"
+              className="hover:text-[#FB7185] transition-colors cursor-pointer"
             >
               Kitchen Portal
             </button>
             <button
               type="button"
               onClick={() => setWorkspace('admin')}
-              className="hover:text-[#F59E0B] transition-colors cursor-pointer"
+              className="hover:text-[#FB7185] transition-colors cursor-pointer"
             >
               Admin Console
             </button>
             <button
               type="button"
               onClick={() => setWorkspace('guide')}
-              className="hover:text-[#F59E0B] transition-colors cursor-pointer"
+              className="hover:text-[#FB7185] transition-colors cursor-pointer"
             >
               System Guide
             </button>
@@ -913,7 +1293,7 @@ export default function App() {
       {toastMessage && (
         <div
           role="status"
-          className="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-lg bg-[#0D241E] text-[#F9FAF7] text-xs font-semibold shadow-lg border border-[#F59E0B]/40"
+          className="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl bg-[#101828] dark:bg-[#1D2430] text-white text-xs font-bold shadow-lg border border-[#FB7185]/50"
         >
           {toastMessage}
         </div>

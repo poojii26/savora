@@ -1,5 +1,6 @@
 import {
   Coupon,
+  FoodCategory,
   FoodItem,
   Order,
   Restaurant,
@@ -7,6 +8,14 @@ import {
   SystemNotification,
   UserAccount,
 } from '../types';
+
+export const CATEGORY_DEFAULT_IMAGES: Record<FoodCategory, string> = {
+  Mains: '/src/assets/images/dish_malabar_curry_1796294745082.jpg',
+  'Artisan Pizza': '/src/assets/images/dish_burrata_pizza_1795843525283.jpg',
+  Bowls: '/src/assets/images/dish_tofu_tantan_1796294744269.jpg',
+  Desserts: '/src/assets/images/dish_matcha_tiramisu_1795843525468.jpg',
+  'Zero-Waste Rescue': '/src/assets/images/dish_quinoa_medley_1796294745089.jpg',
+};
 
 export const SEED_USERS: UserAccount[] = [
   {
@@ -277,6 +286,7 @@ export const SEED_MENU_ITEMS: FoodItem[] = [
       'Charred baby brinjal and heirloom vegetables simmered in toasted peanut-coconut masala with curry leaves and flaky Malabar parotta.',
     price: 320,
     category: 'Mains',
+    image: '/src/assets/images/dish_malabar_curry_1796294745082.jpg',
     illustrationKey: 'curry',
     ingredients: ['Baby brinjal', 'Roasted peanuts', 'Coconut milk', 'Curry leaves', 'Tamarind', 'Malabar parotta'],
     allergens: ['Peanuts', 'Gluten'],
@@ -297,6 +307,7 @@ export const SEED_MENU_ITEMS: FoodItem[] = [
     price: 240,
     originalPrice: 400,
     category: 'Zero-Waste Rescue',
+    image: '/src/assets/images/dish_sourdough_box_1796294744202.jpg',
     illustrationKey: 'gnocchi',
     ingredients: ['48-hour sourdough', 'Crushed tomato', 'Mozzarella', 'Oregano', 'Sea salt'],
     allergens: ['Gluten', 'Dairy'],
@@ -317,6 +328,7 @@ export const SEED_MENU_ITEMS: FoodItem[] = [
       'Velvety sesame-chili broth with seared organic tofu, charred bok choy, roasted shiitake mushrooms, and hand-cut ramen noodles.',
     price: 360,
     category: 'Bowls',
+    image: '/src/assets/images/dish_tofu_tantan_1796294744269.jpg',
     illustrationKey: 'katsu',
     ingredients: ['Organic tofu', 'Shiitake mushrooms', 'Bok choy', 'Sesame paste', 'Chili oil', 'Ramen noodles'],
     allergens: ['Soy', 'Sesame', 'Gluten'],
@@ -337,6 +349,7 @@ export const SEED_MENU_ITEMS: FoodItem[] = [
     price: 210,
     originalPrice: 350,
     category: 'Zero-Waste Rescue',
+    image: '/src/assets/images/dish_quinoa_medley_1796294745089.jpg',
     illustrationKey: 'tacos',
     ingredients: ['Red quinoa', 'Roasted sweet potato', 'Baby kale', 'Pumpkin seeds', 'Lemon herb dressing'],
     allergens: [],
@@ -358,6 +371,7 @@ export const SEED_MENU_ITEMS: FoodItem[] = [
     price: 190,
     originalPrice: 320,
     category: 'Zero-Waste Rescue',
+    image: '/src/assets/images/dish_pastry_duo_1796294745204.jpg',
     illustrationKey: 'tart',
     ingredients: ['Almond flour', 'Yuzu curd', 'Black sesame', 'Cultured butter', 'Cardamom'],
     allergens: ['Tree Nuts', 'Dairy', 'Egg', 'Gluten'],

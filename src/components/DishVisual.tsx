@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { UtensilsCrossed } from 'lucide-react';
+import { CATEGORY_DEFAULT_IMAGES } from '../data/seedData';
 import { FoodItem } from '../types';
 
 interface DishVisualProps {
@@ -21,11 +22,12 @@ const ILLUSTRATION_PALETTES: Record<
 
 export const DishVisual: React.FC<DishVisualProps> = ({ item, className = '' }) => {
   const [imgError, setImgError] = useState(false);
+  const resolvedImage = item.image || CATEGORY_DEFAULT_IMAGES[item.category];
 
-  if (item.image && !imgError) {
+  if (resolvedImage && !imgError) {
     return (
       <img
-        src={item.image}
+        src={resolvedImage}
         alt={item.name}
         referrerPolicy="no-referrer"
         onError={() => setImgError(true)}
@@ -39,8 +41,7 @@ export const DishVisual: React.FC<DishVisualProps> = ({ item, className = '' }) 
 
   return (
     <div
-      className={`w-full h-full flex items-center justify-center relative overflow-hidden ${className}`}
-      style={{ backgroundColor: palette.bg }}
+      className={`w-full h-full flex items-center justify-center relative overflow-hidden bg-[#F5F5F6] dark:bg-[#1D2430] ${className}`}
       aria-label={item.name}
     >
       <svg
@@ -51,15 +52,14 @@ export const DishVisual: React.FC<DishVisualProps> = ({ item, className = '' }) 
       >
         <defs>
           <radialGradient id={`plateShadow-${key}`} cx="50%" cy="54%" r="42%">
-            <stop offset="0%" stopColor="#000000" stopOpacity="0.12" />
+            <stop offset="0%" stopColor="#000000" stopOpacity="0.14" />
             <stop offset="100%" stopColor="#000000" stopOpacity="0" />
           </radialGradient>
         </defs>
 
-        <rect width="320" height="240" fill={palette.bg} />
+        <rect width="320" height="240" fill="transparent" />
         <ellipse cx="160" cy="132" rx="92" ry="80" fill={`url(#plateShadow-${key})`} />
 
-        {/* Ceramic Dish Plate */}
         <circle
           cx="160"
           cy="120"
@@ -148,7 +148,7 @@ export const DishVisual: React.FC<DishVisualProps> = ({ item, className = '' }) 
       </svg>
 
       {imgError && (
-        <div className="absolute bottom-2.5 right-2.5 flex items-center gap-1.5 text-[11px] font-medium text-zinc-500">
+        <div className="absolute bottom-2.5 right-2.5 flex items-center gap-1.5 text-[11px] font-medium text-zinc-500 dark:text-zinc-300">
           <UtensilsCrossed className="w-3.5 h-3.5" />
           <span>{item.category}</span>
         </div>

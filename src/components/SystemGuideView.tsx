@@ -4,8 +4,6 @@ import {
   BookOpen,
   CheckCircle2,
   Database,
-  Eye,
-  FileDown,
   GitBranch,
   Layers,
   Users,
@@ -63,18 +61,6 @@ export const SystemGuideView: React.FC<SystemGuideViewProps> = ({
   onOpenCart,
 }) => {
   const [actorFilter, setActorFilter] = useState<string>('All');
-  const [showPdfPreview, setShowPdfPreview] = useState(false);
-
-  const handleDownloadPdf = async () => {
-    const res = await fetch('/Savora_CSC203B_Assignment_Report.pdf');
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'Savora_CSC203B_Assignment_Report.pdf';
-    a.click();
-    URL.revokeObjectURL(url);
-  };
 
   const filteredFrs =
     actorFilter === 'All'
@@ -188,40 +174,24 @@ export const SystemGuideView: React.FC<SystemGuideViewProps> = ({
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-8 py-8 space-y-10">
       {/* Header Banner */}
-      <section className="bg-[#0D241E] text-[#F9FAF7] border border-emerald-950 rounded-2xl p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+      <section className="bg-[#161B26] dark:bg-[#12161F] text-[#FFFFFF] border border-[#232B38] dark:border-[#232B38] rounded-2xl p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div className="space-y-2 max-w-3xl">
-          <div className="flex items-center gap-2 text-xs font-semibold text-[#F59E0B] uppercase tracking-wider">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#FB7185] uppercase tracking-wider">
             <BookOpen className="w-4 h-4" />
             <span>CSL202A System Blueprint & Interactive Demo Guide · Bengaluru, India (INR ₹)</span>
           </div>
           <h1 className="font-display text-3xl font-bold text-white text-balance">
             Architecture, UML Mapping & Requirement Walkthrough
           </h1>
-          <p className="text-sm text-[#C4D3CD] leading-relaxed">
+          <p className="text-sm text-[#CBD5E1] leading-relaxed">
             Use this guide during evaluation to explain how the Activity Diagram, Class Diagram, Use Case Actors, and all 18 Functional Requirements map directly to live screens in Savora.
           </p>
         </div>
         <div className="flex flex-wrap gap-2.5 shrink-0">
           <button
             type="button"
-            onClick={handleDownloadPdf}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#F59E0B] hover:bg-[#D97706] text-[#0D241E] text-xs font-bold cursor-pointer transition-colors"
-          >
-            <FileDown className="w-3.5 h-3.5" />
-            Download Report (PDF)
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowPdfPreview((p) => !p)}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg border border-white/20 bg-white/10 hover:bg-white/20 text-white text-xs font-semibold cursor-pointer transition-colors"
-          >
-            <Eye className="w-3.5 h-3.5" />
-            {showPdfPreview ? 'Hide PDF Preview' : 'Preview PDF'}
-          </button>
-          <button
-            type="button"
             onClick={() => onNavigate('storefront')}
-            className="px-4 py-2.5 rounded-lg border border-white/20 bg-white/10 hover:bg-white/20 text-white text-xs font-semibold cursor-pointer transition-colors"
+            className="px-4 py-2.5 rounded-lg bg-[#FB7185] hover:bg-[#F43F5E] text-[#161B26] text-xs font-bold cursor-pointer transition-colors"
           >
             Demonstrate Customer Flow
           </button>
@@ -235,33 +205,11 @@ export const SystemGuideView: React.FC<SystemGuideViewProps> = ({
         </div>
       </section>
 
-      {showPdfPreview && (
-        <section className="bg-white border border-zinc-200 rounded-2xl overflow-hidden">
-          <div className="px-5 py-3 border-b border-zinc-200 flex items-center justify-between gap-4 bg-[#F6F7F4]">
-            <p className="text-xs font-semibold text-[#0D241E]">
-              CSC203B Assignment Report Preview · 9 Pages (Reg.No: 25ETAI410011 · Adoni Poojitha)
-            </p>
-            <button
-              type="button"
-              onClick={handleDownloadPdf}
-              className="text-xs font-bold text-[#C83E1B] hover:underline cursor-pointer"
-            >
-              Save PDF Copy →
-            </button>
-          </div>
-          <iframe
-            src="/Savora_CSC203B_Assignment_Report.pdf"
-            title="Savora CSC203B Assignment Report PDF"
-            className="w-full h-[760px] bg-zinc-100"
-          />
-        </section>
-      )}
-
       {/* 1. Activity Diagram Flow */}
       <section className="space-y-4">
         <div className="flex items-center gap-2">
-          <GitBranch className="w-4 h-4 text-[#E84A27]" />
-          <h2 className="font-display text-xl font-bold text-[#111315]">
+          <GitBranch className="w-4 h-4 text-[#E11D48] dark:text-[#FB7185]" />
+          <h2 className="font-display text-xl font-bold text-[#101828] dark:text-[#F2F4F7]">
             1. End-to-End Activity Flow (Interactive Walkthrough)
           </h2>
         </div>
@@ -269,23 +217,23 @@ export const SystemGuideView: React.FC<SystemGuideViewProps> = ({
           {activitySteps.map((item) => (
             <div
               key={item.step}
-              className="bg-white border border-zinc-200 rounded-xl p-5 flex flex-col justify-between gap-4"
+              className="bg-white dark:bg-[#151B24] border border-[#E4E7EC] dark:border-[#232B38] rounded-xl p-5 flex flex-col justify-between gap-4 hover:border-[#101828]/30 dark:hover:border-[#FB7185]/40 transition-colors"
             >
               <div>
-                <p className="font-mono text-xs font-semibold text-[#E84A27]">
+                <p className="font-mono text-xs font-semibold text-[#E11D48] dark:text-[#FB7185]">
                   Step {item.step}
                 </p>
-                <h3 className="font-display text-base font-bold text-[#111315] mt-1">
+                <h3 className="font-display text-base font-bold text-[#101828] dark:text-[#F2F4F7] mt-1">
                   {item.title}
                 </h3>
-                <p className="text-xs text-zinc-600 mt-1.5 leading-relaxed">
+                <p className="text-xs text-zinc-600 dark:text-[#98A2B3] mt-1.5 leading-relaxed">
                   {item.detail}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={item.onClick}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#111315] hover:text-[#E84A27] cursor-pointer"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#101828] dark:text-[#F2F4F7] hover:text-[#E11D48] dark:hover:text-[#FB7185] cursor-pointer transition-colors"
               >
                 <span>{item.actionLabel}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -298,8 +246,8 @@ export const SystemGuideView: React.FC<SystemGuideViewProps> = ({
       {/* 2. Class Diagram Entities with Live Database Counts */}
       <section className="space-y-4">
         <div className="flex items-center gap-2">
-          <Database className="w-4 h-4 text-[#E84A27]" />
-          <h2 className="font-display text-xl font-bold text-[#111315]">
+          <Database className="w-4 h-4 text-[#E11D48] dark:text-[#FB7185]" />
+          <h2 className="font-display text-xl font-bold text-[#101828] dark:text-[#F2F4F7]">
             2. Class Diagram Domain Entities (Live System State)
           </h2>
         </div>
@@ -307,21 +255,25 @@ export const SystemGuideView: React.FC<SystemGuideViewProps> = ({
           {classEntities.map((cls) => (
             <div
               key={cls.name}
-              className="bg-white border border-zinc-200 rounded-xl p-5 space-y-2.5"
+              className="bg-white dark:bg-[#151B24] border border-[#E4E7EC] dark:border-[#232B38] rounded-xl p-5 space-y-2.5"
             >
-              <div className="flex items-center justify-between gap-2 pb-2 border-b border-zinc-100">
-                <h3 className="font-display text-base font-bold text-[#111315]">
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#E4E7EC] dark:border-[#232B38]">
+                <h3 className="font-display text-base font-bold text-[#101828] dark:text-[#F2F4F7]">
                   {cls.name}
                 </h3>
-                <span className="font-mono text-xs font-semibold text-zinc-500 tabular-nums">
+                <span className="font-mono text-xs font-semibold text-zinc-500 dark:text-[#98A2B3] tabular-nums">
                   {cls.count}
                 </span>
               </div>
-              <p className="text-xs text-zinc-600 leading-relaxed">
-                <strong className="text-[#111315]">Attributes:</strong> {cls.fields}
+              <p className="text-xs text-zinc-600 dark:text-[#98A2B3] leading-relaxed">
+                <strong className="text-[#101828] dark:text-[#F2F4F7]">Attributes:</strong>{' '}
+                {cls.fields}
               </p>
-              <p className="text-xs font-mono text-zinc-500">
-                <strong className="text-[#111315] font-sans">Operations:</strong> {cls.methods}
+              <p className="text-xs font-mono text-zinc-500 dark:text-[#98A2B3]">
+                <strong className="text-[#101828] dark:text-[#F2F4F7] font-sans">
+                  Operations:
+                </strong>{' '}
+                {cls.methods}
               </p>
             </div>
           ))}
@@ -331,37 +283,45 @@ export const SystemGuideView: React.FC<SystemGuideViewProps> = ({
       {/* 3. Use Case Actors */}
       <section className="space-y-4">
         <div className="flex items-center gap-2">
-          <Users className="w-4 h-4 text-[#E84A27]" />
-          <h2 className="font-display text-xl font-bold text-[#111315]">
+          <Users className="w-4 h-4 text-[#E11D48] dark:text-[#FB7185]" />
+          <h2 className="font-display text-xl font-bold text-[#101828] dark:text-[#F2F4F7]">
             3. Use Case Actors & Role Separation
           </h2>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-4 border border-zinc-200 rounded-xl bg-white divide-y md:divide-y-0 md:divide-x divide-zinc-200">
+        <div className="grid grid-cols-1 md:grid-cols-4 border border-[#E4E7EC] dark:border-[#232B38] rounded-xl bg-white dark:bg-[#151B24] divide-y md:divide-y-0 md:divide-x divide-[#E4E7EC] dark:divide-[#232B38]">
           <div className="p-5 space-y-1.5">
-            <p className="text-xs font-medium text-zinc-500">Actor 01</p>
-            <p className="font-display text-base font-bold text-[#111315]">Customer</p>
-            <p className="text-xs text-zinc-600 leading-relaxed">
+            <p className="text-xs font-medium text-zinc-500 dark:text-[#98A2B3]">Actor 01</p>
+            <p className="font-display text-base font-bold text-[#101828] dark:text-[#F2F4F7]">
+              Customer
+            </p>
+            <p className="text-xs text-zinc-600 dark:text-[#98A2B3] leading-relaxed">
               Register/login, set taste & allergy preferences, browse Bengaluru kitchens, wishlist/cart, apply coupons, pay online or COD, track, cancel & review.
             </p>
           </div>
           <div className="p-5 space-y-1.5">
-            <p className="text-xs font-medium text-zinc-500">Actor 02</p>
-            <p className="font-display text-base font-bold text-[#111315]">Restaurant Owner</p>
-            <p className="text-xs text-zinc-600 leading-relaxed">
+            <p className="text-xs font-medium text-zinc-500 dark:text-[#98A2B3]">Actor 02</p>
+            <p className="font-display text-base font-bold text-[#101828] dark:text-[#F2F4F7]">
+              Restaurant Owner
+            </p>
+            <p className="text-xs text-zinc-600 dark:text-[#98A2B3] leading-relaxed">
               Manage menus, add/edit/remove dishes, toggle availability & surplus rescue items, view incoming orders, accept/reject & advance prep status.
             </p>
           </div>
           <div className="p-5 space-y-1.5">
-            <p className="text-xs font-medium text-zinc-500">Actor 03</p>
-            <p className="font-display text-base font-bold text-[#111315]">Administrator</p>
-            <p className="text-xs text-zinc-600 leading-relaxed">
+            <p className="text-xs font-medium text-zinc-500 dark:text-[#98A2B3]">Actor 03</p>
+            <p className="font-display text-base font-bold text-[#101828] dark:text-[#F2F4F7]">
+              Administrator
+            </p>
+            <p className="text-xs text-zinc-600 dark:text-[#98A2B3] leading-relaxed">
               Monitor live order tracking, onboard/manage partner restaurants, audit customer & staff accounts, and export CSV sales & payment reports.
             </p>
           </div>
           <div className="p-5 space-y-1.5">
-            <p className="text-xs font-medium text-zinc-500">Actor 04</p>
-            <p className="font-display text-base font-bold text-[#111315]">Payment System</p>
-            <p className="text-xs text-zinc-600 leading-relaxed">
+            <p className="text-xs font-medium text-zinc-500 dark:text-[#98A2B3]">Actor 04</p>
+            <p className="font-display text-base font-bold text-[#101828] dark:text-[#F2F4F7]">
+              Payment System
+            </p>
+            <p className="text-xs text-zinc-600 dark:text-[#98A2B3] leading-relaxed">
               Verify UPI, Credit/Debit Card, and Digital Wallet transactions, compute coupon discounts, and log Cash on Delivery verification.
             </p>
           </div>
@@ -369,15 +329,15 @@ export const SystemGuideView: React.FC<SystemGuideViewProps> = ({
       </section>
 
       {/* 4. Functional Requirements Traceability Table (FR1 - FR18) */}
-      <section className="bg-white border border-zinc-200 rounded-xl overflow-hidden">
-        <div className="px-6 py-4 border-b border-zinc-200 flex flex-wrap items-center justify-between gap-4">
+      <section className="bg-white dark:bg-[#151B24] border border-[#E4E7EC] dark:border-[#232B38] rounded-xl overflow-hidden">
+        <div className="px-6 py-4 border-b border-[#E4E7EC] dark:border-[#232B38] flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-2">
-            <Layers className="w-4 h-4 text-[#E84A27]" />
-            <h2 className="font-display text-lg font-bold text-[#111315]">
+            <Layers className="w-4 h-4 text-[#E11D48] dark:text-[#FB7185]" />
+            <h2 className="font-display text-lg font-bold text-[#101828] dark:text-[#F2F4F7]">
               4. SRS Functional Requirements Traceability (FR1 – FR18)
             </h2>
           </div>
-          <div className="flex items-center gap-1 p-1 bg-zinc-100 rounded-lg">
+          <div className="flex items-center gap-1 p-1 bg-[#EAECF0] dark:bg-[#1D2430] rounded-lg">
             {['All', 'Customer', 'Restaurant', 'Admin'].map((role) => (
               <button
                 key={role}
@@ -385,8 +345,8 @@ export const SystemGuideView: React.FC<SystemGuideViewProps> = ({
                 onClick={() => setActorFilter(role)}
                 className={`px-3 py-1 text-xs font-semibold rounded-md cursor-pointer transition-colors ${
                   actorFilter === role
-                    ? 'bg-white text-[#111315] shadow-xs'
-                    : 'text-zinc-600'
+                    ? 'bg-white dark:bg-[#FB7185] text-[#101828] dark:text-[#0C0F14] shadow-xs'
+                    : 'text-zinc-600 dark:text-[#98A2B3] hover:text-[#101828] dark:hover:text-white'
                 }`}
               >
                 {role}
@@ -398,7 +358,7 @@ export const SystemGuideView: React.FC<SystemGuideViewProps> = ({
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="border-b border-zinc-200 bg-zinc-50 text-zinc-600 font-semibold">
+              <tr className="border-b border-[#E4E7EC] dark:border-[#232B38] bg-[#F7F8FA] dark:bg-[#1D2430] text-zinc-600 dark:text-[#98A2B3] font-semibold">
                 <th className="py-3 px-4">ID</th>
                 <th className="py-3 px-4">Requirement Description</th>
                 <th className="py-3 px-4">Actor</th>
@@ -406,23 +366,28 @@ export const SystemGuideView: React.FC<SystemGuideViewProps> = ({
                 <th className="py-3 px-4 text-right">Verify</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-200">
+            <tbody className="divide-y divide-[#E4E7EC] dark:divide-[#232B38]">
               {filteredFrs.map((row) => (
-                <tr key={row.code} className="hover:bg-zinc-50/70">
-                  <td className="py-3 px-4 font-mono font-semibold text-[#111315]">
+                <tr
+                  key={row.code}
+                  className="hover:bg-[#F7F8FA]/70 dark:hover:bg-[#1D2430]/60 transition-colors"
+                >
+                  <td className="py-3 px-4 font-mono font-semibold text-[#101828] dark:text-[#F2F4F7]">
                     {row.code}
                   </td>
-                  <td className="py-3 px-4 text-zinc-700">{row.requirement}</td>
-                  <td className="py-3 px-4 text-zinc-600">{row.actor}</td>
-                  <td className="py-3 px-4 font-medium text-[#111315] inline-flex items-center gap-1.5">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                  <td className="py-3 px-4 text-zinc-700 dark:text-[#CBD5E1]">
+                    {row.requirement}
+                  </td>
+                  <td className="py-3 px-4 text-zinc-600 dark:text-[#98A2B3]">{row.actor}</td>
+                  <td className="py-3 px-4 font-medium text-[#101828] dark:text-[#F2F4F7] inline-flex items-center gap-1.5">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     <span>{row.where}</span>
                   </td>
                   <td className="py-3 px-4 text-right">
                     <button
                       type="button"
                       onClick={() => onNavigate(row.workspace)}
-                      className="text-xs font-semibold text-[#E84A27] hover:underline cursor-pointer"
+                      className="text-xs font-semibold text-[#E11D48] dark:text-[#FB7185] hover:underline cursor-pointer"
                     >
                       Open →
                     </button>

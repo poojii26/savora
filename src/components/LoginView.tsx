@@ -19,7 +19,9 @@ import { ActiveWorkspace, UserAccount, UserRole } from '../types';
 interface LoginViewProps {
   currentUser: UserAccount | null;
   allUsers: UserAccount[];
-  onSignIn: (user: UserAccount) => void;
+  onSignIn: (user: UserAccount) => Promise<void>;
+  onEmailLogin: (email: string, password: string) => Promise<void>;
+  onGoogleSignIn: () => Promise<void>;
   onRegisterUser: (payload: {
     name: string;
     email: string;
@@ -30,7 +32,7 @@ interface LoginViewProps {
     allergies: string[];
   }) => Promise<void>;
   onUpdateUser: (id: string, patch: Partial<UserAccount>) => Promise<void>;
-  onLogout: () => void;
+  onLogout: () => Promise<void>;
   onNavigate: (workspace: ActiveWorkspace) => void;
 }
 
@@ -38,6 +40,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
   currentUser,
   allUsers,
   onSignIn,
+  onEmailLogin,
+  onGoogleSignIn,
   onRegisterUser,
   onUpdateUser,
   onLogout,
@@ -48,6 +52,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const [loginPassword, setLoginPassword] = useState('savora2026');
   const [showPassword, setShowPassword] = useState(false);
   const [loginError, setLoginError] = useState('');
+  const [googleBusy, setGoogleBusy] = useState(false);
 
   const [regName, setRegName] = useState('');
   const [regEmail, setRegEmail] = useState('');
@@ -61,27 +66,39 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [newAddress, setNewAddress] = useState('');
 
-  const handleLoginSubmit = (e: React.FormEvent) => {
+  const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError('');
-    const matched = allUsers.find(
-      (u) => u.email.toLowerCase() === loginEmail.trim().toLowerCase()
-    );
-    if (!matched) {
+    if (!loginEmail.trim() || !loginPassword.trim()) {
+      setLoginError('Please enter both your email and password.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await onEmailLogin(loginEmail.trim(), loginPassword);
+    } catch (err) {
       setLoginError(
-        'No account found with that email. Use a demo role card on the left or create a new account.'
+        err instanceof Error
+          ? err.message
+          : 'No account found with that email. Use Google Sign-In, a demo card, or create a new account.'
       );
-      return;
+    } finally {
+      setSubmitting(false);
     }
-    if (matched.status === 'Suspended') {
-      setLoginError('This account is currently suspended by an administrator.');
-      return;
+  };
+
+  const handleGoogleClick = async () => {
+    setLoginError('');
+    setGoogleBusy(true);
+    try {
+      await onGoogleSignIn();
+    } catch (err) {
+      setLoginError(
+        err instanceof Error ? err.message : 'Google Sign-In was cancelled or failed.'
+      );
+    } finally {
+      setGoogleBusy(false);
     }
-    if (!loginPassword.trim()) {
-      setLoginError('Please enter your password.');
-      return;
-    }
-    onSignIn(matched);
   };
 
   const handleRegisterSubmit = async (e: React.FormEvent) => {
@@ -155,27 +172,30 @@ export const LoginView: React.FC<LoginViewProps> = ({
     allUsers.find((u) => u.role === 'admin'),
   ].filter(Boolean) as UserAccount[];
 
+  const inputClass =
+    'w-full px-3 py-2 text-sm bg-white dark:bg-[#11151D] border border-[#E4E7EC] dark:border-[#232B38] text-[#101828] dark:text-[#F2F4F7] placeholder:text-zinc-400 dark:placeholder:text-[#828C9E] rounded-lg focus:outline-none focus:border-[#161B26] dark:focus:border-[#FB7185]';
+
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-8 py-8">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
         {/* Left Column: Brand & Role-Based Quick Authentication */}
-        <section className="lg:col-span-5 bg-[#0D241E] text-[#F9FAF7] rounded-2xl border border-emerald-950 p-8 sm:p-10 flex flex-col justify-between gap-8">
+        <section className="lg:col-span-5 bg-[#161B26] dark:bg-[#12161F] text-[#FFFFFF] rounded-2xl border border-[#232B38] dark:border-[#232B38] p-8 sm:p-10 flex flex-col justify-between gap-8">
           <div className="space-y-4">
-            <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#F59E0B]">
+            <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#FB7185]">
               <ShieldCheck className="w-4 h-4" />
               <span>FR1 · Authentication & Account Portal</span>
             </div>
             <h1 className="font-display text-3xl sm:text-4xl font-bold text-white leading-tight text-balance">
               Sign in to Savora Bengaluru.
             </h1>
-            <p className="text-sm text-[#C4D3CD] leading-relaxed">
-              Access personalized taste recommendations, allergy guardrails, saved Bengaluru delivery addresses, or switch into Restaurant Staff and Administrator portals.
+            <p className="text-sm text-[#CBD5E1] leading-relaxed">
+              Sign in with Google or access personalized taste recommendations, allergy guardrails, saved Bengaluru delivery addresses, and Restaurant or Admin consoles.
             </p>
           </div>
 
           {/* 1-Click Role Switcher for Demo / Assignment Walkthrough */}
           <div className="space-y-3">
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#F59E0B]">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#FB7185]">
               Quick Role Sign-In (Demo Accounts)
             </p>
             <div className="space-y-2.5">
@@ -191,7 +211,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                     }}
                     className={`w-full text-left p-3.5 rounded-xl border transition-colors cursor-pointer flex items-center justify-between gap-3 ${
                       isCurrent
-                        ? 'bg-[#F59E0B] border-[#F59E0B] text-[#0D241E]'
+                        ? 'bg-[#FB7185] border-[#FB7185] text-[#161B26]'
                         : 'bg-white/5 border-white/15 text-white hover:bg-white/10'
                     }`}
                   >
@@ -199,7 +219,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                       <p className="text-sm font-bold truncate">{acc.name}</p>
                       <p
                         className={`text-xs truncate mt-0.5 ${
-                          isCurrent ? 'text-[#0D241E]/80' : 'text-[#B8C9C2]'
+                          isCurrent ? 'text-[#161B26]/80' : 'text-[#CBD5E1]'
                         }`}
                       >
                         {acc.email} ·{' '}
@@ -211,8 +231,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
                     <span
                       className={`text-xs font-bold px-2.5 py-1 rounded-md shrink-0 ${
                         isCurrent
-                          ? 'bg-[#0D241E] text-white'
-                          : 'bg-white/10 text-[#F59E0B]'
+                          ? 'bg-[#161B26] text-white'
+                          : 'bg-white/10 text-[#FB7185]'
                       }`}
                     >
                       {isCurrent ? 'Active' : 'Sign In'}
@@ -223,12 +243,12 @@ export const LoginView: React.FC<LoginViewProps> = ({
             </div>
           </div>
 
-          <div className="pt-4 border-t border-white/15 text-xs text-[#B8C9C2] flex items-center justify-between gap-4">
+          <div className="pt-4 border-t border-white/15 text-xs text-[#CBD5E1] flex items-center justify-between gap-4">
             <span>Activity Flow: Step 01 · Authenticate User</span>
             <button
               type="button"
               onClick={() => onNavigate('storefront')}
-              className="text-[#F59E0B] font-semibold hover:underline cursor-pointer"
+              className="text-[#FB7185] font-semibold hover:underline cursor-pointer"
             >
               Back to Menu →
             </button>
@@ -236,19 +256,19 @@ export const LoginView: React.FC<LoginViewProps> = ({
         </section>
 
         {/* Right Column: Dedicated Sign In, Registration, or Active Session Dashboard */}
-        <section className="lg:col-span-7 bg-white border border-[#DCE2DD] rounded-2xl p-6 sm:p-10 space-y-8">
+        <section className="lg:col-span-7 bg-white dark:bg-[#151B24] border border-[#E4E7EC] dark:border-[#232B38] rounded-2xl p-6 sm:p-10 space-y-8">
           {/* Active Session Banner if signed in */}
           {currentUser && (
-            <div className="p-5 rounded-xl bg-[#F6F7F4] border border-[#DCE2DD] flex flex-wrap items-center justify-between gap-4">
+            <div className="p-5 rounded-xl bg-[#F7F8FA] dark:bg-[#1D2430] border border-[#E4E7EC] dark:border-[#232B38] flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-start gap-3">
-                <CheckCircle2 className="w-5 h-5 text-[#15803D] shrink-0 mt-0.5" />
+                <CheckCircle2 className="w-5 h-5 text-[#15803D] dark:text-emerald-400 shrink-0 mt-0.5" />
                 <div>
-                  <p className="text-sm font-bold text-[#0F241E]">
+                  <p className="text-sm font-bold text-[#101828] dark:text-[#F2F4F7]">
                     Signed in as {currentUser.name}
                   </p>
-                  <p className="text-xs text-zinc-600 mt-0.5">
+                  <p className="text-xs text-zinc-600 dark:text-[#98A2B3] mt-0.5">
                     {currentUser.email} · {currentUser.phone} · Role:{' '}
-                    <span className="capitalize font-semibold text-[#0F241E]">
+                    <span className="capitalize font-semibold text-[#101828] dark:text-[#FB7185]">
                       {currentUser.role.replace('_', ' ')}
                     </span>
                   </p>
@@ -266,7 +286,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                         : 'storefront'
                     )
                   }
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0D241E] text-white text-xs font-semibold hover:bg-[#C83E1B] transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#161B26] dark:bg-[#FB7185] text-white dark:text-[#0C0F14] text-xs font-semibold hover:bg-[#E11D48] dark:hover:bg-[#F43F5E] transition-colors cursor-pointer"
                 >
                   <span>Go to Workspace</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -274,7 +294,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 <button
                   type="button"
                   onClick={onLogout}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#DCE2DD] bg-white hover:bg-zinc-100 text-xs font-semibold text-[#0F241E] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#E4E7EC] dark:border-[#232B38] bg-white dark:bg-[#151B24] hover:bg-zinc-100 dark:hover:bg-[#16362C] text-xs font-semibold text-[#101828] dark:text-[#F2F4F7] cursor-pointer"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                   <span>Log Out</span>
@@ -283,31 +303,60 @@ export const LoginView: React.FC<LoginViewProps> = ({
             </div>
           )}
 
-          {/* Segmented Mode Toggle: Login vs Register */}
-          <div className="flex items-center gap-1 p-1 bg-[#E7ECE8] rounded-xl w-fit">
+          {/* Google Sign-In Bar + Segmented Mode Toggle */}
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-1 p-1 bg-[#EAECF0] dark:bg-[#1D2430] rounded-xl w-fit">
+              <button
+                type="button"
+                onClick={() => setMode('login')}
+                className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+                  mode === 'login'
+                    ? 'bg-[#161B26] dark:bg-[#FB7185] text-white dark:text-[#0C0F14]'
+                    : 'text-zinc-700 dark:text-[#98A2B3] hover:text-[#101828] dark:hover:text-white'
+                }`}
+              >
+                <User className="w-3.5 h-3.5" />
+                <span>User Login</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode('register')}
+                className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+                  mode === 'register'
+                    ? 'bg-[#161B26] dark:bg-[#FB7185] text-white dark:text-[#0C0F14]'
+                    : 'text-zinc-700 dark:text-[#98A2B3] hover:text-[#101828] dark:hover:text-white'
+                }`}
+              >
+                <UserPlus className="w-3.5 h-3.5" />
+                <span>New User Registration</span>
+              </button>
+            </div>
+
             <button
               type="button"
-              onClick={() => setMode('login')}
-              className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-                mode === 'login'
-                  ? 'bg-[#0D241E] text-white'
-                  : 'text-zinc-700 hover:text-[#0F241E]'
-              }`}
+              disabled={googleBusy}
+              onClick={handleGoogleClick}
+              className="inline-flex items-center gap-2.5 px-4 py-2 rounded-xl border border-[#E4E7EC] dark:border-[#232B38] bg-white dark:bg-[#1D2430] hover:bg-[#F7F8FA] dark:hover:bg-[#252D3D] text-xs font-semibold text-[#101828] dark:text-[#F2F4F7] transition-colors cursor-pointer disabled:opacity-50"
             >
-              <User className="w-3.5 h-3.5" />
-              <span>User Login</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode('register')}
-              className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-                mode === 'register'
-                  ? 'bg-[#0D241E] text-white'
-                  : 'text-zinc-700 hover:text-[#0F241E]'
-              }`}
-            >
-              <UserPlus className="w-3.5 h-3.5" />
-              <span>New User Registration</span>
+              <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  fill="#4285F4"
+                  d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+                />
+                <path
+                  fill="#EA4335"
+                  d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+                />
+              </svg>
+              <span>{googleBusy ? 'Connecting...' : 'Continue with Google'}</span>
             </button>
           </div>
 
@@ -315,16 +364,16 @@ export const LoginView: React.FC<LoginViewProps> = ({
           {mode === 'login' && (
             <form onSubmit={handleLoginSubmit} className="space-y-5">
               <div>
-                <h2 className="font-display text-2xl font-bold text-[#0F241E]">
+                <h2 className="font-display text-2xl font-bold text-[#101828] dark:text-[#F2F4F7]">
                   Login with Credentials
                 </h2>
-                <p className="text-sm text-zinc-600 mt-1">
+                <p className="text-sm text-zinc-600 dark:text-[#98A2B3] mt-1">
                   Enter your registered email and password to authenticate.
                 </p>
               </div>
 
               {loginError && (
-                <div className="p-3.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2">
+                <div className="p-3.5 rounded-lg bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900/70 text-xs text-red-700 dark:text-red-300 flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
                   <span>{loginError}</span>
                 </div>
@@ -332,41 +381,41 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-[#0F241E] mb-1.5">
+                  <label className="block text-xs font-semibold text-[#101828] dark:text-[#F2F4F7] mb-1.5">
                     Email Address
                   </label>
                   <div className="relative">
-                    <Mail className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <Mail className="w-4 h-4 text-zinc-400 dark:text-[#828C9E] absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       type="email"
                       required
                       value={loginEmail}
                       onChange={(e) => setLoginEmail(e.target.value)}
                       placeholder="name@example.in"
-                      className="w-full pl-9 pr-3 py-2.5 text-sm border border-[#DCE2DD] rounded-lg focus:outline-none focus:border-[#0D241E]"
+                      className={`${inputClass} pl-9 py-2.5`}
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#0F241E] mb-1.5">
+                  <label className="block text-xs font-semibold text-[#101828] dark:text-[#F2F4F7] mb-1.5">
                     Password
                   </label>
                   <div className="relative">
-                    <Lock className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <Lock className="w-4 h-4 text-zinc-400 dark:text-[#828C9E] absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       type={showPassword ? 'text' : 'password'}
                       required
                       value={loginPassword}
                       onChange={(e) => setLoginPassword(e.target.value)}
                       placeholder="Enter password"
-                      className="w-full pl-9 pr-10 py-2.5 text-sm border border-[#DCE2DD] rounded-lg focus:outline-none focus:border-[#0D241E]"
+                      className={`${inputClass} pl-9 pr-10 py-2.5`}
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword((v) => !v)}
                       aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-[#0F241E] cursor-pointer"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-[#101828] dark:hover:text-white cursor-pointer"
                     >
                       {showPassword ? (
                         <EyeOff className="w-4 h-4" />
@@ -381,13 +430,14 @@ export const LoginView: React.FC<LoginViewProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg bg-[#C83E1B] hover:bg-[#A63013] text-white text-sm font-semibold transition-colors cursor-pointer"
+                  disabled={submitting}
+                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg bg-[#E11D48] hover:bg-[#BE123C] dark:bg-[#FB7185] dark:hover:bg-[#F43F5E] text-white dark:text-[#0C0F14] text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  <span>Authenticate & Sign In</span>
+                  <span>{submitting ? 'Signing In...' : 'Authenticate & Sign In'}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
-                <span className="text-xs text-zinc-500">
-                  Demo password: <span className="font-mono text-[#0F241E]">savora2026</span>
+                <span className="text-xs text-zinc-500 dark:text-[#98A2B3]">
+                  Demo password: <span className="font-mono text-[#101828] dark:text-[#F2F4F7]">savora2026</span>
                 </span>
               </div>
             </form>
@@ -397,16 +447,16 @@ export const LoginView: React.FC<LoginViewProps> = ({
           {mode === 'register' && (
             <form onSubmit={handleRegisterSubmit} className="space-y-4">
               <div>
-                <h2 className="font-display text-2xl font-bold text-[#0F241E]">
+                <h2 className="font-display text-2xl font-bold text-[#101828] dark:text-[#F2F4F7]">
                   Create a Savora Account
                 </h2>
-                <p className="text-sm text-zinc-600 mt-1">
+                <p className="text-sm text-zinc-600 dark:text-[#98A2B3] mt-1">
                   Register as a Bengaluru customer or partner restaurant owner.
                 </p>
               </div>
 
               {regError && (
-                <div className="p-3.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2">
+                <div className="p-3.5 rounded-lg bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900/70 text-xs text-red-700 dark:text-red-300 flex items-center gap-2">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
                   <span>{regError}</span>
                 </div>
@@ -414,7 +464,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-[#0F241E] mb-1">
+                  <label className="block text-xs font-semibold text-[#101828] dark:text-[#F2F4F7] mb-1">
                     Full Name
                   </label>
                   <input
@@ -423,11 +473,11 @@ export const LoginView: React.FC<LoginViewProps> = ({
                     value={regName}
                     onChange={(e) => setRegName(e.target.value)}
                     placeholder="Kavya Deshpande"
-                    className="w-full px-3 py-2 text-sm border border-[#DCE2DD] rounded-lg focus:outline-none focus:border-[#0D241E]"
+                    className={inputClass}
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#0F241E] mb-1">
+                  <label className="block text-xs font-semibold text-[#101828] dark:text-[#F2F4F7] mb-1">
                     Email Address
                   </label>
                   <input
@@ -436,11 +486,11 @@ export const LoginView: React.FC<LoginViewProps> = ({
                     value={regEmail}
                     onChange={(e) => setRegEmail(e.target.value)}
                     placeholder="kavya@example.in"
-                    className="w-full px-3 py-2 text-sm border border-[#DCE2DD] rounded-lg focus:outline-none focus:border-[#0D241E]"
+                    className={inputClass}
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#0F241E] mb-1">
+                  <label className="block text-xs font-semibold text-[#101828] dark:text-[#F2F4F7] mb-1">
                     Create Password
                   </label>
                   <input
@@ -449,11 +499,11 @@ export const LoginView: React.FC<LoginViewProps> = ({
                     value={regPassword}
                     onChange={(e) => setRegPassword(e.target.value)}
                     placeholder="Minimum 6 characters"
-                    className="w-full px-3 py-2 text-sm border border-[#DCE2DD] rounded-lg focus:outline-none focus:border-[#0D241E]"
+                    className={inputClass}
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#0F241E] mb-1">
+                  <label className="block text-xs font-semibold text-[#101828] dark:text-[#F2F4F7] mb-1">
                     Phone Number (+91)
                   </label>
                   <input
@@ -461,24 +511,24 @@ export const LoginView: React.FC<LoginViewProps> = ({
                     value={regPhone}
                     onChange={(e) => setRegPhone(e.target.value)}
                     placeholder="+91 98450 22190"
-                    className="w-full px-3 py-2 text-sm border border-[#DCE2DD] rounded-lg focus:outline-none focus:border-[#0D241E]"
+                    className={inputClass}
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#0F241E] mb-1">
+                  <label className="block text-xs font-semibold text-[#101828] dark:text-[#F2F4F7] mb-1">
                     Account Role
                   </label>
                   <select
                     value={regRole}
                     onChange={(e) => setRegRole(e.target.value as UserRole)}
-                    className="w-full px-3 py-2 text-sm border border-[#DCE2DD] rounded-lg bg-white focus:outline-none focus:border-[#0D241E]"
+                    className={inputClass}
                   >
                     <option value="customer">Customer</option>
                     <option value="restaurant_owner">Restaurant Staff / Owner</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#0F241E] mb-1">
+                  <label className="block text-xs font-semibold text-[#101828] dark:text-[#F2F4F7] mb-1">
                     Bengaluru Delivery Address
                   </label>
                   <input
@@ -486,13 +536,13 @@ export const LoginView: React.FC<LoginViewProps> = ({
                     value={regAddress}
                     onChange={(e) => setRegAddress(e.target.value)}
                     placeholder="100 Feet Road, Indiranagar, Bengaluru 560038"
-                    className="w-full px-3 py-2 text-sm border border-[#DCE2DD] rounded-lg focus:outline-none focus:border-[#0D241E]"
+                    className={inputClass}
                   />
                 </div>
               </div>
 
               <div className="space-y-2 pt-1">
-                <p className="text-xs font-semibold text-[#0F241E]">
+                <p className="text-xs font-semibold text-[#101828] dark:text-[#F2F4F7]">
                   Taste Preferences
                 </p>
                 <div className="flex flex-wrap gap-1.5">
@@ -511,8 +561,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
                         }
                         className={`px-2.5 py-1 rounded-md text-xs font-medium border cursor-pointer ${
                           active
-                            ? 'bg-[#0D241E] border-[#0D241E] text-white'
-                            : 'bg-white border-[#DCE2DD] text-zinc-700'
+                            ? 'bg-[#161B26] dark:bg-[#FB7185] border-[#161B26] dark:border-[#FB7185] text-white dark:text-[#0C0F14]'
+                            : 'bg-white dark:bg-[#11151D] border-[#E4E7EC] dark:border-[#232B38] text-zinc-700 dark:text-[#98A2B3]'
                         }`}
                       >
                         {taste}
@@ -523,7 +573,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
               </div>
 
               <div className="space-y-2">
-                <p className="text-xs font-semibold text-[#0F241E]">
+                <p className="text-xs font-semibold text-[#101828] dark:text-[#F2F4F7]">
                   Allergy Alerts (Optional)
                 </p>
                 <div className="flex flex-wrap gap-1.5">
@@ -542,8 +592,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
                         }
                         className={`px-2.5 py-1 rounded-md text-xs font-medium border cursor-pointer ${
                           active
-                            ? 'bg-red-50 border-red-300 text-red-800'
-                            : 'bg-white border-[#DCE2DD] text-zinc-700'
+                            ? 'bg-red-50 dark:bg-red-950/60 border-red-300 dark:border-red-800 text-red-800 dark:text-red-300'
+                            : 'bg-white dark:bg-[#11151D] border-[#E4E7EC] dark:border-[#232B38] text-zinc-700 dark:text-[#98A2B3]'
                         }`}
                       >
                         {allergen}
@@ -557,7 +607,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="px-6 py-2.5 rounded-lg bg-[#C83E1B] hover:bg-[#A63013] text-white text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                  className="px-6 py-2.5 rounded-lg bg-[#E11D48] hover:bg-[#BE123C] dark:bg-[#FB7185] dark:hover:bg-[#F43F5E] text-white dark:text-[#0C0F14] text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
                 >
                   {submitting ? 'Creating Account...' : 'Register & Sign In'}
                 </button>
@@ -567,10 +617,10 @@ export const LoginView: React.FC<LoginViewProps> = ({
 
           {/* Profile Preferences & Address Editor when Signed In */}
           {currentUser && mode === 'login' && (
-            <div className="pt-6 border-t border-[#E6EBE7] space-y-5">
+            <div className="pt-6 border-t border-[#E4E7EC] dark:border-[#232B38] space-y-5">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 mb-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-[#98A2B3] mb-2">
                     Active Allergy Guardrails
                   </h3>
                   <div className="flex flex-wrap gap-1.5">
@@ -583,8 +633,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
                           onClick={() => toggleAllergy(allergen)}
                           className={`px-2.5 py-1 rounded-md text-xs font-medium border transition-colors cursor-pointer ${
                             active
-                              ? 'bg-red-50 border-red-300 text-red-800'
-                              : 'bg-white border-[#DCE2DD] text-zinc-700'
+                              ? 'bg-red-50 dark:bg-red-950/60 border-red-300 dark:border-red-800 text-red-800 dark:text-red-300'
+                              : 'bg-white dark:bg-[#11151D] border-[#E4E7EC] dark:border-[#232B38] text-zinc-700 dark:text-[#98A2B3]'
                           }`}
                         >
                           {active ? `Alert: ${allergen}` : allergen}
@@ -595,7 +645,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
                 </div>
 
                 <div>
-                  <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 mb-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-[#98A2B3] mb-2">
                     Taste Profile
                   </h3>
                   <div className="flex flex-wrap gap-1.5">
@@ -608,8 +658,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
                           onClick={() => toggleTaste(taste)}
                           className={`px-2.5 py-1 rounded-md text-xs font-medium border transition-colors cursor-pointer ${
                             active
-                              ? 'bg-[#0D241E] border-[#0D241E] text-white'
-                              : 'bg-white border-[#DCE2DD] text-zinc-700'
+                              ? 'bg-[#161B26] dark:bg-[#FB7185] border-[#161B26] dark:border-[#FB7185] text-white dark:text-[#0C0F14]'
+                              : 'bg-white dark:bg-[#11151D] border-[#E4E7EC] dark:border-[#232B38] text-zinc-700 dark:text-[#98A2B3]'
                           }`}
                         >
                           {taste}
@@ -621,7 +671,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
               </div>
 
               <div>
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 mb-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-[#98A2B3] mb-2">
                   Saved Bengaluru Addresses
                 </h3>
                 <div className="space-y-2 mb-3">
@@ -634,15 +684,15 @@ export const LoginView: React.FC<LoginViewProps> = ({
                         onClick={() => onUpdateUser(currentUser.id, { activeAddress: addr })}
                         className={`w-full text-left px-3.5 py-2.5 rounded-lg border text-xs flex items-center justify-between gap-3 cursor-pointer ${
                           selected
-                            ? 'border-[#C83E1B] bg-[#C83E1B]/5 text-[#0F241E] font-semibold'
-                            : 'border-[#DCE2DD] text-zinc-700 hover:border-zinc-300'
+                            ? 'border-[#E11D48] dark:border-[#FB7185] bg-[#E11D48]/5 dark:bg-[#FB7185]/10 text-[#101828] dark:text-white font-semibold'
+                            : 'border-[#E4E7EC] dark:border-[#232B38] text-zinc-700 dark:text-[#98A2B3] hover:border-zinc-300 dark:hover:border-[#333E50]'
                         }`}
                       >
                         <span className="flex items-center gap-2">
-                          <MapPin className="w-3.5 h-3.5 text-[#C83E1B] shrink-0" />
+                          <MapPin className="w-3.5 h-3.5 text-[#E11D48] dark:text-[#FB7185] shrink-0" />
                           {addr}
                         </span>
-                        <span className="text-[11px] text-zinc-500 shrink-0">
+                        <span className="text-[11px] text-zinc-500 dark:text-[#98A2B3] shrink-0">
                           {selected ? 'Default' : 'Use'}
                         </span>
                       </button>
@@ -655,11 +705,11 @@ export const LoginView: React.FC<LoginViewProps> = ({
                     value={newAddress}
                     onChange={(e) => setNewAddress(e.target.value)}
                     placeholder="Add Bengaluru address (e.g. 5th Block, Koramangala...)"
-                    className="flex-1 px-3 py-2 text-xs border border-[#DCE2DD] rounded-lg focus:outline-none focus:border-[#0D241E]"
+                    className={`${inputClass} flex-1 text-xs`}
                   />
                   <button
                     type="submit"
-                    className="px-4 py-2 text-xs font-semibold bg-[#0D241E] text-white rounded-lg hover:bg-[#143A2F] cursor-pointer"
+                    className="px-4 py-2 text-xs font-semibold bg-[#161B26] dark:bg-[#FB7185] text-white dark:text-[#0C0F14] rounded-lg hover:bg-[#232B38] dark:hover:bg-[#F43F5E] cursor-pointer"
                   >
                     Save Address
                   </button>
